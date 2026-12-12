@@ -60,6 +60,8 @@ type Environment struct {
 	KeyboardHeight   Points
 	KeyboardDuration time.Duration
 	Dark             bool
+	// Accent is the system's accent color, 0 where the platform names none: the default theme derives its accent family from it where the app set no theme of its own (core.Env.AccentColor).
+	Accent Color
 	// FontScale multiplies text sizes, as the user's text size setting
 	// asks; 0 means 1.
 	FontScale float32
@@ -519,6 +521,7 @@ func (e Environment) Equal(other Environment) bool {
 		e.KeyboardHeight == other.KeyboardHeight &&
 		e.KeyboardDuration == other.KeyboardDuration &&
 		e.Dark == other.Dark &&
+		e.Accent == other.Accent &&
 		e.FontScale == other.FontScale && e.TypeScale == other.TypeScale &&
 		e.ReduceMotion == other.ReduceMotion &&
 		e.IncreaseContrast == other.IncreaseContrast &&

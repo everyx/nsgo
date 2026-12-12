@@ -122,6 +122,13 @@ func bindSyscallSym(fn any, sym uintptr, name string) {
 			runtime.KeepAlive(b)
 			return int32(r)
 		}
+	case *func(uintptr, *byte, *byte) int32:
+		*dst = func(a uintptr, b *byte, c *byte) int32 {
+			r, _, _ := purego.SyscallN(sym, a, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(c)))
+			runtime.KeepAlive(b)
+			runtime.KeepAlive(c)
+			return int32(r)
+		}
 	case *func(uintptr, *byte, int32):
 		*dst = func(a uintptr, b *byte, c int32) {
 			purego.SyscallN(sym, a, uintptr(unsafe.Pointer(b)), uintptr(c))

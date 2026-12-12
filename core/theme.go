@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -575,12 +576,73 @@ func (cx *Scope) palettePtr() *Palette {
 	if dark {
 		p = &t.Dark
 	}
-	if tok := cx.Env().tokens.Get(); tok.any() {
-		cp := p.clone()
-		tok.apply(&cp, dark)
-		return &cp
+	// The default theme follows the system's accent where the platform names one; a theme the app set with SetTheme keeps its own, and host tokens still win over both.
+	var accent Color
+	followAccent := false
+	if t == cx.rt.defaultTheme() {
+		accent = cx.Env().AccentColor()
+		followAccent = accent != 0
 	}
-	return p
+	tok := cx.Env().tokens.Get()
+	if !followAccent && !tok.any() {
+		return p
+	}
+	cp := p.clone()
+	if followAccent {
+		applySystemAccent(&cp, accent, dark)
+	}
+	tok.apply(&cp, dark)
+	return &cp
+}
+
+// applySystemAccent derives p's accent family from the system's accent: hover and pressed step away from the accent, selection and focus are it at the default theme's alphas, and AccentText is whichever of white or near-black reads on it. The platform reports the raw color; the derivation is the theme's.
+func applySystemAccent(p *Palette, accent Color, dark bool) {
+	p.Accent = accent
+	if dark {
+		p.AccentHover = mixColor(accent, RGB(0xffffff), 0.14)
+		p.AccentPressed = mixColor(accent, RGB(0x000000), 0.08)
+		p.Selection = accent.Faded(0.24)
+		p.Focus = accent.Faded(0.8)
+	} else {
+		p.AccentHover = mixColor(accent, RGB(0x000000), 0.10)
+		p.AccentPressed = mixColor(accent, RGB(0x000000), 0.20)
+		p.Selection = accent.Faded(0.22)
+		p.Focus = accent.Faded(0.55)
+	}
+	if accentLuminance(accent) < 0.35 {
+		p.AccentText = RGB(0xffffff)
+	} else {
+		p.AccentText = RGB(0x111111)
+	}
+}
+
+// mixColor blends c toward other by f (0 keeps c, 1 gives other), staying opaque.
+func mixColor(c, other Color, f float32) Color {
+	mix := func(a, b float64) uint32 {
+		v := a + (b-a)*float64(f)
+		if v < 0 {
+			v = 0
+		}
+		if v > 1 {
+			v = 1
+		}
+		return uint32(v*255 + 0.5)
+	}
+	r1, g1, b1, _ := c.Components()
+	r2, g2, b2, _ := other.Components()
+	return Color(mix(r1, r2)<<24 | mix(g1, g2)<<16 | mix(b1, b2)<<8 | 0xff)
+}
+
+// accentLuminance is c's relative luminance, for choosing what reads on it.
+func accentLuminance(c Color) float64 {
+	linear := func(v float64) float64 {
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	r, g, b, _ := c.Components()
+	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
 }
 
 // paletteScope returns the nearest scope owning a theme or subtree appearance override for owner within t, or t.root when none does.

@@ -1639,6 +1639,7 @@ func (s *surface) buildEnvironment(lazy bool) driver.Environment {
 		HardwareConcurrency:       hardwareConcurrency,
 		DeviceMemoryGB:            deviceMemoryGB,
 		Dark:                      strings.Contains(appearance, "Dark"),
+		Accent:                    systemAccent(),
 		FontScale:                 1,
 		ReduceMotion:              objc.Send[bool](ws, sel("accessibilityDisplayShouldReduceMotion")),
 		IncreaseContrast:          objc.Send[bool](ws, sel("accessibilityDisplayShouldIncreaseContrast")),
@@ -3741,6 +3742,28 @@ func (v *view) report(e driver.Event) {
 func nsColor(c driver.Color) objc.ID {
 	r, g, b, a := c.Components()
 	return objc.ID(apple.Class("NSColor")).Send(sel("colorWithSRGBRed:green:blue:alpha:"), r, g, b, a)
+}
+
+// systemAccent is the user's accent color as AppKit reports it, 0 where the platform names none (iOS has no user accent to report).
+func systemAccent() driver.Color {
+	cls := objc.ID(apple.Class("NSColor"))
+	if !objc.Send[bool](cls, sel("respondsToSelector:"), sel("controlAccentColor")) {
+		return 0
+	}
+	c := cls.Send(sel("controlAccentColor"))
+	if c == 0 {
+		return 0
+	}
+	srgb := objc.ID(apple.Class("NSColorSpace")).Send(sel("sRGBColorSpace"))
+	c = c.Send(sel("colorUsingColorSpace:"), srgb)
+	if c == 0 {
+		return 0
+	}
+	part := func(name string) uint32 {
+		v := objc.Send[float64](c, sel(name))
+		return uint32(max(min(v, 1), 0)*255 + 0.5)
+	}
+	return driver.Color(part("redComponent")<<24 | part("greenComponent")<<16 | part("blueComponent")<<8 | 0xff)
 }
 
 // hitTest lets presses on text and plain containers through to the

@@ -246,6 +246,15 @@ func accentColor() driver.Color {
 	return driver.RGB(abgr&0xff<<16 | abgr>>8&0xff<<8 | abgr>>16&0xff)
 }
 
+// systemAccent is the system's accent for the environment, 0 where the registry names none.
+func systemAccent() driver.Color {
+	abgr := regDWORD(`Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`, "AccentColorMenu", 0)
+	if abgr == 0 {
+		return 0
+	}
+	return driver.RGB(abgr&0xff<<16 | abgr>>8&0xff<<8 | abgr>>16&0xff)
+}
+
 // drawAlert draws the alert showing over the views.
 func (p *painter) drawAlert(size driver.Size) {
 	s := p.w.alert

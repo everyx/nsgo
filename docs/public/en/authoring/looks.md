@@ -11,6 +11,8 @@ A styled component wraps an unstyled one, in its own package such as `chipsui`, 
 
 Read colors inside a `StyleFunc`, which reruns when the theme or appearance changes. Never hard-code a color: it breaks in dark mode.
 
+Where the platform names a system accent — GNOME's `accent-color`, Windows' accent, macOS' control accent — the default theme derives its accent family from it, so buttons, focus rings and selections follow the desktop. A theme you set with `SetTheme` keeps its own accent. Read the raw value with `cx.Env().AccentColor()` (0 where the platform names none).
+
 ```go
 // Toggle is chips.Toggle in the theme's colors.
 type Toggle struct {

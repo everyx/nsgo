@@ -112,8 +112,10 @@ type Env struct {
 	wideColor         *Signal[bool]
 	secureRandom      *Signal[bool]
 	// systemDark is the system's appearance, which a forced one hides.
-	systemDark       bool
-	material         *Signal[WindowMaterial]
+	systemDark bool
+	material   *Signal[WindowMaterial]
+	// accent is the system's accent color, 0 where the platform names none.
+	accent           *Signal[Color]
 	appleKeys        *Signal[bool]
 	hardwareKeyboard *Signal[bool]
 	keyCodeNames     *Signal[map[string]string]
@@ -252,6 +254,7 @@ func newEnv(cx *Scope, app *Env) *Env {
 		hardwareKeyboard:          f(),
 		keyCodeNames:              NewSignalFunc(cx, map[string]string(nil), maps.Equal[map[string]string]),
 		material:                  NewSignal(cx, WindowMaterialNone),
+		accent:                    NewSignal(cx, Color(0)),
 		clear:                     f(),
 		tokens:                    NewSignalFunc(cx, hostColors{}, nil),
 	}
@@ -418,6 +421,7 @@ func (e *Env) set(v Environment) {
 	e.wideColor.Set(v.WideColor)
 	e.secureRandom.Set(!v.WeakRandom)
 	e.material.Set(v.WindowMaterial)
+	e.accent.Set(v.Accent)
 	e.clear.Set(v.WindowTransparent)
 	e.verticalBar.Set(v.VerticalBarEdge)
 	e.interfaceOrientation.Set(driver.SingleOrientation(v.InterfaceOrientation))
@@ -1148,6 +1152,9 @@ func hasHardwareKeyboard(v Environment) bool {
 // WindowMaterialNone when the window is opaque: the core's part of
 // desktop.ShowsMaterial, which apps use.
 func (e *Env) WindowMaterial() WindowMaterial { return e.material.Get() }
+
+// AccentColor returns the system's accent color, 0 where the platform names none: the default theme derives its accent family from it where the app set no theme of its own, so buttons, focus rings and selections follow the desktop. A theme the app sets with SetTheme keeps its own accent.
+func (e *Env) AccentColor() Color { return e.accent.Get() }
 
 // WindowTransparent reports whether the scope's window or panel draws nothing of its own now, no background, frame or shadow, so what is behind it shows wherever the content draws nothing: a panel opened with PanelOptions.Transparent, or a window opened with WindowOptions.Transparent or made so by SetWindowTransparent, where the platform could. It is the core's part of desktop.Transparent, which apps use. CanMakeWindowsTransparent is whether a window could be; this is whether it is. Where it is false, give the content a background of its own.
 func (e *Env) WindowTransparent() bool { return e.clear.Get() }

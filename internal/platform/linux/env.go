@@ -223,6 +223,7 @@ func (w *window) buildEnvironment(lazy bool) driver.Environment {
 		HardwareConcurrency:     hardwareConcurrency,
 		DeviceMemoryGB:          deviceMemoryGB,
 		Dark:                    dark,
+		Accent:                  gnomeAccent(),
 		FontScale:               fontScale,
 		ReduceMotion:            reduce,
 		IncreaseContrast:        contrast,
@@ -896,6 +897,7 @@ var (
 	gSettingsSchemaUnref            func(uintptr)
 	gSettingsNew                    func(*byte) uintptr
 	gSettingsGetString              func(uintptr, *byte) uintptr
+	gSettingsSetString              func(uintptr, *byte, *byte) int32
 	gSettingsGetBoolean             func(uintptr, *byte) int32
 	gnomeSettingsReady              bool
 	gnomeSettings                   uintptr
@@ -917,6 +919,7 @@ func bindGSettings() {
 	tryBindSyscall(&gSettingsSchemaUnref, gioLib, "g_settings_schema_unref")
 	tryBindSyscall(&gSettingsNew, gioLib, "g_settings_new")
 	tryBindSyscall(&gSettingsGetString, gioLib, "g_settings_get_string")
+	tryBindSyscall(&gSettingsSetString, gioLib, "g_settings_set_string")
 	tryBindSyscall(&gSettingsGetBoolean, gioLib, "g_settings_get_boolean")
 }
 
@@ -986,6 +989,61 @@ func gnomeClockFormat() string {
 }
 
 // gnomeHighContrast reads GNOME's optional accessibility setting without linking to GSettings at build time. Other GTK desktops use their theme name, handled by environment.
+// gnomeAccentColor maps a GNOME accent-color name to its color, as libadwaita names them (adw-accent-color.c; these are its accent background colors). 0 where the name is none it names.
+func gnomeAccentColor(name string) driver.Color {
+	switch name {
+	case "blue":
+		return driver.RGB(0x3584e4)
+	case "teal":
+		return driver.RGB(0x2190a4)
+	case "green":
+		return driver.RGB(0x3a944a)
+	case "yellow":
+		return driver.RGB(0xc88800)
+	case "orange":
+		return driver.RGB(0xed5b00)
+	case "red":
+		return driver.RGB(0xe62d42)
+	case "pink":
+		return driver.RGB(0xd56199)
+	case "purple":
+		return driver.RGB(0x9141ac)
+	case "slate":
+		return driver.RGB(0x6f8396)
+	}
+	return 0
+}
+
+// gnomeAccent is GNOME's accent-color setting as a color, 0 where its schema is not installed or names a color it does not know: other desktops say their accent through the portal, which GTK does not surface here, and keep the default theme's blue.
+func gnomeAccent() driver.Color {
+	bindGSettings()
+	gSettingsMu.Lock()
+	if !gnomeSettingsReady && gSettingsSchemaSourceGetDefault != nil {
+		gnomeSettingsReady = true
+		gnomeSettings = openGSettingsLocked("org.gnome.desktop.interface")
+	}
+	settings := gnomeSettings
+	getString := gSettingsGetString
+	gSettingsMu.Unlock()
+	if settings == 0 || getString == nil {
+		return 0
+	}
+	p := getString(settings, cstr("accent-color"))
+	s := goString(p)
+	if p != 0 {
+		gFree(p)
+	}
+	return gnomeAccentColor(s)
+}
+
+func gnomeInterfaceSettingsForWatch() uintptr {
+	gnomeAccent()
+	gSettingsMu.Lock()
+	settings := gnomeSettings
+	gSettingsMu.Unlock()
+	return settings
+}
+
 func gnomeHighContrast() bool {
 	bindGSettings()
 	gSettingsMu.Lock()

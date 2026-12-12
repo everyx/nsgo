@@ -20,6 +20,29 @@ import (
 	"github.com/nsgo-dev/nsgo/internal/platform/scrollbar"
 )
 
+func TestGnomeAccentColor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want driver.Color
+	}{
+		{"blue", driver.RGB(0x3584e4)},
+		{"teal", driver.RGB(0x2190a4)},
+		{"green", driver.RGB(0x3a944a)},
+		{"yellow", driver.RGB(0xc88800)},
+		{"orange", driver.RGB(0xed5b00)},
+		{"red", driver.RGB(0xe62d42)},
+		{"pink", driver.RGB(0xd56199)},
+		{"purple", driver.RGB(0x9141ac)},
+		{"slate", driver.RGB(0x6f8396)},
+		{"", 0},
+		{"mauve", 0},
+	} {
+		if got := gnomeAccentColor(tc.name); got != tc.want {
+			t.Errorf("gnomeAccentColor(%q) = %#x, want %#x", tc.name, uint32(got), uint32(tc.want))
+		}
+	}
+}
+
 func closeTo(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 
 func TestKeyNamesMatchOnKeys(t *testing.T) {

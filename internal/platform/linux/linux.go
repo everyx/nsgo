@@ -195,6 +195,8 @@ type window struct {
 	contrastHandler uint64
 	// wmLayoutHandler is the handler on GNOME's wm.preferences button-layout setting, which is not GTK's.
 	wmLayoutHandler uint64
+	// accentHandler is the handler on GNOME's interface accent-color setting, which is not GTK's.
+	accentHandler uint64
 	// compositedHandler is the handler on the display's composited property, which outlives the window.
 	compositedHandler uint64
 	// materialRequested is the material the app last requested; material is the one active on a composited display, styled through materialProvider in materialDark (material.go).
@@ -1039,6 +1041,9 @@ func (w *window) setupSettings() {
 			w.wmLayoutHandler = gSignalConnect(settings, "changed::button-layout", cbSettingsChanged, w.handle)
 		}
 	}
+	if settings := gnomeInterfaceSettingsForWatch(); settings != 0 {
+		w.accentHandler = gSignalConnect(settings, "changed::accent-color", cbSettingsChanged, w.handle)
+	}
 	// An X11 compositing manager starting or stopping changes whether a transparent or material window shows through (WindowCapabilities.Transparent, CanMakeWindowsTransparent, WindowTransparent, WindowMaterial).
 	if display := gdkDisplayGetDefault(); display != 0 && !w.embedded {
 		w.compositedHandler = gSignalConnect(display, "notify::composited", cbSettingsChanged, w.handle)
@@ -1482,6 +1487,10 @@ func (w *window) releaseSurface() {
 	if w.wmLayoutHandler != 0 {
 		gSignalHandlerDisconnect(gnomeWMLayoutSettingsForWatch(), w.wmLayoutHandler)
 		w.wmLayoutHandler = 0
+	}
+	if w.accentHandler != 0 {
+		gSignalHandlerDisconnect(gnomeInterfaceSettingsForWatch(), w.accentHandler)
+		w.accentHandler = 0
 	}
 	if w.compositedHandler != 0 {
 		gSignalHandlerDisconnect(gdkDisplayGetDefault(), w.compositedHandler)

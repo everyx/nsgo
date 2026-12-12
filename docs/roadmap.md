@@ -225,6 +225,7 @@ What Windows and Linux still lack of what macOS opens for an app, and Android of
 | Portal parent handles on GNOME and KDE Wayland | [#2869](https://github.com/nsgo-dev/nsgo/issues/2869); xdg-foreign's `gdk_wayland_toplevel_export_handle` | `Window.PortalParent` and `desktop.PortalParent` report `"x11:<xid>"` on X11 and `"wayland:<handle>"` on Wayland once mapped; interactive verification of ScreenCast `SelectSources` modal parenting on GNOME Wayland and KDE Wayland remains |
 | Save destination refusal in the Linux desktop portal | [#1086](https://github.com/nsgo-dev/nsgo/issues/1086) | Keep the portal chooser available for another choice after `core.SaveOptions.Accept` refuses a destination. The portal currently returns the destination only after its chooser closes. |
 | Panels of windows out of sight on macOS | `macos.md`, #1488, [#1395](https://github.com/nsgo-dev/nsgo/issues/1395) | Native open/save/alert regressions now cover visible, hidden, minimized, offscreen and windowless owners, cancellation on close and queued standalone alerts while the main dispatch queue continues; application hiding and foreground activation remain unverified in the SSH session |
+| System accent on the remaining platforms | `Env.AccentColor`; `org.freedesktop.appearance` | Linux (GNOME `accent-color`), Windows (registry) and macOS (`controlAccentColor`) report the system accent and the default theme follows it; the web, Android, iOS/tvOS/watchOS and mini programs report none yet and keep the default blue |
 
 ## Foldable displays
 

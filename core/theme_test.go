@@ -258,3 +258,65 @@ func TestShadcnThemesNameTokens(t *testing.T) {
 		t.Errorf("classes %#x %#x %#x", s.Background, s.Color, s.BorderColor)
 	}
 }
+
+func TestSystemAccentFollowsDefaultTheme(t *testing.T) {
+	custom := DefaultTheme()
+	custom.Light.Accent, custom.Dark.Accent = RGB(0x112233), RGB(0x445566)
+	var plain, themed Color
+	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
+		return View{TestID: "app", StyleFunc: func() Style { plain = cx.Palette().Accent; return Style{} },
+			Children: []Node{Func(func(cx *Scope) Node {
+				cx.SetTheme(custom)
+				return View{TestID: "side", StyleFunc: func() Style { themed = cx.Palette().Accent; return Style{} }}
+			})}}
+	})
+	h.commit()
+	if plain != DefaultTheme().Light.Accent {
+		t.Fatalf("accent before any system accent = %#x, want the default %#x", uint32(plain), uint32(DefaultTheme().Light.Accent))
+	}
+	// The system accent reaches the default theme only; the app's own theme keeps its.
+	h.tree.SetEnvironment(Environment{Accent: RGB(0xed5b00)})
+	h.drain()
+	h.commit()
+	if plain != RGB(0xed5b00) {
+		t.Fatalf("default-theme accent = %#x, want the system accent %#x", uint32(plain), uint32(RGB(0xed5b00)))
+	}
+	if themed != RGB(0x112233) {
+		t.Fatalf("custom-theme accent = %#x, want its own %#x", uint32(themed), uint32(RGB(0x112233)))
+	}
+	// Losing the system accent returns to the default blue.
+	h.tree.SetEnvironment(Environment{})
+	h.drain()
+	h.commit()
+	if plain != DefaultTheme().Light.Accent {
+		t.Fatalf("accent after the system accent went away = %#x, want %#x", uint32(plain), uint32(DefaultTheme().Light.Accent))
+	}
+}
+
+func TestApplySystemAccent(t *testing.T) {
+	var light Palette
+	applySystemAccent(&light, RGB(0xed5b00), false)
+	if light.Accent != RGB(0xed5b00) {
+		t.Fatalf("accent = %#x", uint32(light.Accent))
+	}
+	if light.AccentHover == light.Accent || light.AccentPressed == light.Accent || light.AccentPressed == light.AccentHover {
+		t.Fatalf("hover/pressed not derived: %#x %#x", uint32(light.AccentHover), uint32(light.AccentPressed))
+	}
+	if light.AccentText != RGB(0xffffff) {
+		t.Fatalf("text on orange = %#x, want white", uint32(light.AccentText))
+	}
+	if _, _, _, a := light.Selection.Components(); a < 0.21 || a > 0.23 {
+		t.Fatalf("selection alpha = %v, want 0.22", a)
+	}
+	var dark Palette
+	applySystemAccent(&dark, RGB(0xed5b00), true)
+	if dark.AccentHover == dark.Accent || dark.AccentPressed == dark.Accent {
+		t.Fatalf("dark hover/pressed not derived")
+	}
+	// A pale accent takes dark text, a saturated one white.
+	var pale Palette
+	applySystemAccent(&pale, RGB(0xffeb9c), false)
+	if pale.AccentText != RGB(0x111111) {
+		t.Fatalf("text on pale yellow = %#x, want near-black", uint32(pale.AccentText))
+	}
+}

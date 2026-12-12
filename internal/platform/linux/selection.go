@@ -16,8 +16,7 @@ import (
 // clears it; a press anywhere else clears it, so the window shows one.
 // The model is driven in surface points.
 
-// defaultSelection is the highlight of a text without SelectionColor:
-// Adwaita's accent, as GTK's labels select.
+// defaultSelection is the highlight of a text without SelectionColor where the desktop names no accent: Adwaita's accent, as GTK's labels select.
 var defaultSelection = driver.RGBA(0x3584e4, 0.3)
 
 // areaAt returns the selection area a press at p goes to, unless a field,
@@ -251,13 +250,18 @@ func (w *window) clearSelection() {
 
 // snapshotSelection fills the highlight of text v's selection behind its
 // glyphs, its content box at x, y.
-func snapshotSelection(v *view, l *textLayout, snap uintptr, x, y driver.Points) {
+func (w *window) snapshotSelection(v *view, l *textLayout, snap uintptr, x, y driver.Points) {
 	if v.selEnd <= v.selStart {
 		return
 	}
 	c := v.props.SelectionColor
 	if c == 0 {
-		c = defaultSelection
+		// The desktop's accent where it names one, at the same alpha, else Adwaita's.
+		if accent := w.env.Accent; accent != 0 {
+			c = accent.Faded(0.3)
+		} else {
+			c = defaultSelection
+		}
 	}
 	color := rgba(c)
 	for _, r := range l.RangeRects(v.selStart, v.selEnd, nil) {
