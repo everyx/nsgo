@@ -57,22 +57,30 @@ func (t *Terminal) SetImageLimit(bytes uint64) {
 // SetImageMediums enables the Kitty graphics transmissions by file path,
 // temp file in tempDir and shared memory, as Ghostty's app enables them.
 // A medium the library refuses stays disabled here too, so a probe is
-// never promised one the library cannot take; shared memory counts only
-// on Linux and macOS, where it is not refused outright.
+// never promised one the library cannot take: browser builds keep all
+// three off (their guest refuses file and shared-memory media at load
+// time), and shared memory counts only on Linux and macOS. Passing an
+// empty tempDir disables temp-file transmission.
 func (t *Terminal) SetImageMediums(tempDir string) {
+	if runtime.GOOS == "js" {
+		return
+	}
 	yes := true
 	t.mediumFile = t.set(optKittyImageMediumFile, unsafe.Pointer(&yes)) == nil
 	t.mediumShared = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") &&
 		t.set(optKittyImageMediumSharedMem, unsafe.Pointer(&yes)) == nil
+	if tempDir == "" {
+		t.set(optKittyImageMediumTempFile, nil)
+		t.mediumTemp = false
+		return
+	}
 	b := []byte(tempDir)
 	s := cString{len: uintptr(len(b))}
 	var pin runtime.Pinner
 	defer pin.Unpin()
-	if len(b) > 0 {
-		pin.Pin(&b[0])
-		s.ptr = uintptr(unsafe.Pointer(&b[0]))
-	}
-	t.mediumTemp = len(b) > 0 && t.set(optKittyImageMediumTempFile, unsafe.Pointer(&s)) == nil
+	pin.Pin(&b[0])
+	s.ptr = uintptr(unsafe.Pointer(&b[0]))
+	t.mediumTemp = t.set(optKittyImageMediumTempFile, unsafe.Pointer(&s)) == nil
 }
 
 // Image is an image of the Kitty graphics protocol.

@@ -538,3 +538,42 @@ func TestTerminalGraphicsAnimationNoTimerWhenIdle(t *testing.T) {
 		t.Fatal("static image left a pending timer after advancing clock")
 	}
 }
+
+func TestTerminalConnKittyProbeDirectOnly(t *testing.T) {
+	p := newPipe()
+	term := protocolTerminal(t, Options{Conn: p})
+	waitReply := func(want string) string {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			p.mu.Lock()
+			got := string(p.sent)
+			p.mu.Unlock()
+			if strings.Contains(got, want) {
+				return got
+			}
+			time.Sleep(time.Millisecond)
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return string(p.sent)
+	}
+	clearPipe := func() {
+		p.mu.Lock()
+		p.sent = nil
+		p.mu.Unlock()
+	}
+
+	term.Feed([]byte("\x1b_Gi=31,s=32,v=32,a=q,t=d,f=24;AAAA\x1b\\"))
+	if got := waitReply("i=31;OK\x1b\\"); !strings.Contains(got, "i=31;OK\x1b\\") {
+		t.Fatalf("direct probe over Conn = %q, want OK", got)
+	}
+
+	for _, medium := range []string{"f", "t", "s"} {
+		clearPipe()
+		term.Feed([]byte("\x1b_Gi=32,s=1,v=1,a=q,t=" + medium + ",f=24;AAAA\x1b\\"))
+		got := waitReply("i=32;")
+		if strings.Contains(got, ";OK\x1b\\") || !strings.Contains(got, "EINVAL") {
+			t.Errorf("local medium t=%s over Conn = %q, want EINVAL", medium, got)
+		}
+	}
+}

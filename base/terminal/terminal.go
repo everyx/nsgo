@@ -251,9 +251,12 @@ func New(opts Options) (*Terminal, error) {
 		limit = 64 << 20
 	}
 	t.term.SetImageLimit(uint64(max(limit, 0)))
-	// Images may arrive by file, temp file or shared memory, as Ghostty
-	// enables them; a medium a platform refuses stays off there.
-	t.term.SetImageMediums(os.TempDir())
+	// Local sessions may transmit images by file, temp file or shared memory,
+	// as Ghostty enables them; remote Conn sessions stay direct-only so a
+	// remote peer cannot probe local files or remove local temp/shm data.
+	if opts.Conn == nil && limit >= 0 {
+		t.term.SetImageMediums(os.TempDir())
+	}
 	// Grapheme clusters take the cells of their width, as in Ghostty.
 	t.term.SetModeDefault(vt.ModeGraphemes, true)
 	switch {

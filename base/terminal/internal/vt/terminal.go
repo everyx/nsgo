@@ -36,14 +36,15 @@ type Terminal struct {
 	reply *[]byte
 	// imageLimit and the image mediums enabled are what an a=q probe may
 	// be promised (see probe.go).
-	imageLimit                        uint64
+	imageLimit                           uint64
 	mediumFile, mediumTemp, mediumShared bool
 	// scan is the probe observer's state across Writes.
-	scan      int
-	scanCtrl  []byte
+	scan          int
+	scanCtrl      []byte
 	scanAbandoned bool
-	scanKittyCtrl bool // an ESC inside a graphics control, awaiting its ST
-	probes    []probeDecision
+	// activeProbe is non-nil only while feeding the byte that ends a
+	// handled a=q probe, so rewriteProbeReply rewrites only its reply.
+	activeProbe *probeDecision
 }
 
 // ClipboardRead is a program's request to read the clipboard.
@@ -164,36 +165,36 @@ func terminalOf(id uintptr) *Terminal {
 
 // Terminal options and data (GhosttyTerminalOption, GhosttyTerminalData).
 const (
-	optUserdata            = 1
-	optWritePTY            = 2
-	optBell                = 3
-	optTitleChanged        = 6
-	optSize                = 7
-	optColorScheme         = 8
-	optDeviceAttributes    = 9
-	optColorForeground     = 12
-	optColorBackground     = 13
-	optColorCursor         = 14
-	optColorPalette        = 15
-	optKittyImageLimit     = 16
-	optKittyImageMediumFile = 17
-	optKittyImageMediumTempFile = 18
+	optUserdata                  = 1
+	optWritePTY                  = 2
+	optBell                      = 3
+	optTitleChanged              = 6
+	optSize                      = 7
+	optColorScheme               = 8
+	optDeviceAttributes          = 9
+	optColorForeground           = 12
+	optColorBackground           = 13
+	optColorCursor               = 14
+	optColorPalette              = 15
+	optKittyImageLimit           = 16
+	optKittyImageMediumFile      = 17
+	optKittyImageMediumTempFile  = 18
 	optKittyImageMediumSharedMem = 19
-	optSelection           = 22
-	optDefaultCursorStyle  = 23
-	optDefaultCursorBlink  = 24
-	optPwdChanged          = 26
-	optClipboardWrite      = 27
-	optScrollbackMaxBytes  = 28
-	optDesktopNotification = 30
-	optProgressReport      = 31
-	optModeDefault         = 34
-	optMode                = 35
-	optTerminfoName        = 38
-	optClipboardRead       = 39
-	optResizePullBack      = 41
-	optRenderHold          = 42
-	optSemanticPrompt      = 43
+	optSelection                 = 22
+	optDefaultCursorStyle        = 23
+	optDefaultCursorBlink        = 24
+	optPwdChanged                = 26
+	optClipboardWrite            = 27
+	optScrollbackMaxBytes        = 28
+	optDesktopNotification       = 30
+	optProgressReport            = 31
+	optModeDefault               = 34
+	optMode                      = 35
+	optTerminfoName              = 38
+	optClipboardRead             = 39
+	optResizePullBack            = 41
+	optRenderHold                = 42
+	optSemanticPrompt            = 43
 
 	dataCols           = 1
 	dataRows           = 2
@@ -292,11 +293,10 @@ func (t *Terminal) Free() {
 func (t *Terminal) Write(p []byte) {
 	if len(p) > 0 {
 		t.modeVersion++
-		t.observeProbes(p)
 		// A read that was deferred but whose refusal never came, as of a
 		// library of another version, is stale.
 		t.deferred = nil
-		call(fnTerminalVTWrite, t.h, uintptr(unsafe.Pointer(&p[0])), uintptr(len(p)))
+		t.writeVT(p)
 		t.deferred = nil
 		// A read that writes no refusal, as OSC 52's, leaves silent set;
 		// it is for that read alone.
