@@ -41,7 +41,7 @@ func wasmParameters(name string, args []uintptr) []wasmParameter {
 	case "ghostty_terminal_set":
 		typ := map[uintptr]string{
 			optColorForeground: "GhosttyColorRgb", optColorBackground: "GhosttyColorRgb", optColorCursor: "GhosttyColorRgb",
-			optKittyImageLimit: "u64", optDefaultCursorStyle: "i32", optDefaultCursorBlink: "bool", optScrollbackMaxBytes: "usize",
+			optKittyImageLimit: "u64", optKittyImageMediumFile: "bool", optKittyImageMediumTempFile: "GhosttyString", optKittyImageMediumSharedMem: "bool", optDefaultCursorStyle: "i32", optDefaultCursorBlink: "bool", optScrollbackMaxBytes: "usize",
 			optMode: "GhosttyTerminalModeConfig", optModeDefault: "GhosttyTerminalModeConfig", optTerminfoName: "GhosttyString", optResizePullBack: "bool", optSelection: "GhosttySelection",
 		}[args[1]]
 		if args[1] == optColorPalette {

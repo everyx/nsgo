@@ -34,6 +34,16 @@ type Terminal struct {
 	// reply gathers what the library writes while it answers a clipboard
 	// read, which WritePTY then gets at once.
 	reply *[]byte
+	// imageLimit and the image mediums enabled are what an a=q probe may
+	// be promised (see probe.go).
+	imageLimit                        uint64
+	mediumFile, mediumTemp, mediumShared bool
+	// scan is the probe observer's state across Writes.
+	scan      int
+	scanCtrl  []byte
+	scanAbandoned bool
+	scanKittyCtrl bool // an ESC inside a graphics control, awaiting its ST
+	probes    []probeDecision
 }
 
 // ClipboardRead is a program's request to read the clipboard.
@@ -166,6 +176,9 @@ const (
 	optColorCursor         = 14
 	optColorPalette        = 15
 	optKittyImageLimit     = 16
+	optKittyImageMediumFile = 17
+	optKittyImageMediumTempFile = 18
+	optKittyImageMediumSharedMem = 19
 	optSelection           = 22
 	optDefaultCursorStyle  = 23
 	optDefaultCursorBlink  = 24
@@ -279,6 +292,7 @@ func (t *Terminal) Free() {
 func (t *Terminal) Write(p []byte) {
 	if len(p) > 0 {
 		t.modeVersion++
+		t.observeProbes(p)
 		// A read that was deferred but whose refusal never came, as of a
 		// library of another version, is stale.
 		t.deferred = nil
@@ -316,6 +330,7 @@ func (t *Terminal) Cursor() (x, y int) {
 func (t *Terminal) Reset() {
 	t.modeVersion++
 	t.promptInput = false
+	t.resetProbes()
 	call(fnTerminalReset, t.h)
 }
 
@@ -842,7 +857,7 @@ func makeCallbacks() {
 				*t.reply = append(*t.reply, p...)
 				return 0
 			}
-			t.effects.WritePTY(p)
+			t.effects.WritePTY(t.rewriteProbeReply(p))
 		}
 		return 0
 	})

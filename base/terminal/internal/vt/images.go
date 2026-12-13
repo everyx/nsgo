@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"runtime"
 	"unsafe"
 )
 
@@ -49,7 +50,29 @@ const (
 // SetImageLimit sets how many bytes the images of the Kitty graphics
 // protocol may take, zero refusing them (and deleting those there are).
 func (t *Terminal) SetImageLimit(bytes uint64) {
+	t.imageLimit = bytes
 	t.set(optKittyImageLimit, unsafe.Pointer(&bytes))
+}
+
+// SetImageMediums enables the Kitty graphics transmissions by file path,
+// temp file in tempDir and shared memory, as Ghostty's app enables them.
+// A medium the library refuses stays disabled here too, so a probe is
+// never promised one the library cannot take; shared memory counts only
+// on Linux and macOS, where it is not refused outright.
+func (t *Terminal) SetImageMediums(tempDir string) {
+	yes := true
+	t.mediumFile = t.set(optKittyImageMediumFile, unsafe.Pointer(&yes)) == nil
+	t.mediumShared = (runtime.GOOS == "linux" || runtime.GOOS == "darwin") &&
+		t.set(optKittyImageMediumSharedMem, unsafe.Pointer(&yes)) == nil
+	b := []byte(tempDir)
+	s := cString{len: uintptr(len(b))}
+	var pin runtime.Pinner
+	defer pin.Unpin()
+	if len(b) > 0 {
+		pin.Pin(&b[0])
+		s.ptr = uintptr(unsafe.Pointer(&b[0]))
+	}
+	t.mediumTemp = len(b) > 0 && t.set(optKittyImageMediumTempFile, unsafe.Pointer(&s)) == nil
 }
 
 // Image is an image of the Kitty graphics protocol.
