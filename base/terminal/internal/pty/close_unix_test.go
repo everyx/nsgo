@@ -133,7 +133,8 @@ func TestCloseEscalatesIgnoringChild(t *testing.T) {
 }
 
 func TestCloseEndsEarlyWhenKilledAfterClose(t *testing.T) {
-	p := closeProcess(t, "printf 'ready\\n'; exec sleep 30")
+	// Trap HUP and TERM so Close alone cannot finish the leader before Kill runs.
+	p := closeProcess(t, "trap '' HUP TERM; printf 'ready\\n'; exec sleep 30")
 	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -146,9 +147,24 @@ func TestCloseEndsEarlyWhenKilledAfterClose(t *testing.T) {
 	case <-time.After(250 * time.Millisecond):
 		t.Fatalf("process did not exit within 250ms of Kill after Close (elapsed %v)", time.Since(start))
 	}
-	// The hang-up sent by Close and the immediate Kill race to end the leader.
-	if code, err := p.Wait(); err != nil || (code != 128+int(syscall.SIGHUP) && code != 128+int(syscall.SIGKILL)) {
-		t.Fatalf("exit = %d, %v; want SIGHUP or SIGKILL", code, err)
+	if code, err := p.Wait(); err != nil || code != 128+int(syscall.SIGKILL) {
+		t.Fatalf("exit = %d, %v; want SIGKILL", code, err)
+	}
+}
+
+func TestCloseEndsEarlyOnHangup(t *testing.T) {
+	p := closeProcess(t, "printf 'ready\\n'; exec sleep 30")
+	start := time.Now()
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-p.Exited():
+	case <-time.After(250 * time.Millisecond):
+		t.Fatalf("process did not exit within 250ms of Close (elapsed %v)", time.Since(start))
+	}
+	if code, err := p.Wait(); err != nil || code != 128+int(syscall.SIGHUP) {
+		t.Fatalf("exit = %d, %v; want SIGHUP", code, err)
 	}
 }
 

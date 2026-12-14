@@ -91,7 +91,7 @@ const (
 func sessionOthers(sid int) bool {
 	mib := [4]int32{ctlKern, kernProc, kernProcRUID, int32(syscall.Getuid())}
 	buf := userProcs(mib[:])
-	if buf == nil {
+	if len(buf) == 0 {
 		return true
 	}
 	seenLeader := false
@@ -109,9 +109,9 @@ func sessionOthers(sid int) bool {
 		}
 		return true
 	}
-	if !seenLeader {
+	if !seenLeader && sid > 0 {
 		// The sysctl list may omit a zombie leader; a live leader still answers getsid.
-		if _, err := syscall.Getsid(sid); err == nil {
+		if s, err := syscall.Getsid(sid); err == nil && s == sid {
 			seenLeader = true
 		}
 	}

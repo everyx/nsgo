@@ -203,7 +203,8 @@ func (p *PTY) signal(sig syscall.Signal) error {
 				_ = syscall.Kill(-g, sig)
 			}
 		}
-		if err != syscall.ESRCH {
+		// Darwin's kill(-pid, sig) returns EPERM when the group holds only an unreaped zombie; falling through to Process.Signal preserves real permission errors.
+		if err != syscall.ESRCH && err != syscall.EPERM {
 			return err
 		}
 	}
