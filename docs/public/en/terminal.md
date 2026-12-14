@@ -25,6 +25,7 @@ return terminal.View{
 - Desktops run a local program; set `Command` to choose it.
 - Phones and browsers connect to a remote program through `Options.Conn`, an `io.ReadWriteCloser` such as a WebSocket adapter.
 - The browser build embeds libghostty-vt as WebAssembly, with nothing to install.
+- On Linux, an app built without a beside or embedded library (a release repackaged by a distribution) loads the system `libghostty-vt.so.1` when one is installed; a library staged beside the executable or embedded always wins.
 - `Options.OnOutput` receives a copy of each raw output chunk (for observing custom OSC sequences) outside the terminal's lock, `Options.OnDir` fires when the shell reports a changed working directory (OSC 7), and `Options.OnNotification` delivers desktop notifications requested via OSC 9 (with an empty title) or OSC 777 outside the terminal's lock.
 - `Terminal.Pid` returns the spawned PTY child's OS process ID (or `0` for `Options.Conn`, before launch, or on platforms without local PTYs).
 - `Terminal.AltScreen`, `Terminal.Modes` (active screen, bracketed paste, cursor/keypad modes, mouse tracking, synchronized output, focus events, in-band resize mode 2048, modifyOtherKeys and Kitty keyboard flags), `Terminal.VT` (VT/ANSI snapshot of screen, scrollback and modes) and `Terminal.Reset` inspect and reset a live session without stopping its program.

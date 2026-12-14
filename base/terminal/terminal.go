@@ -195,8 +195,11 @@ var load struct {
 	err  error
 }
 
-// Load loads libghostty-vt, once, from LibraryPath. New calls it; call it
-// earlier to report a missing library before showing a terminal.
+// Load loads libghostty-vt, once, from LibraryPath. On Linux it may
+// succeed through the system libghostty-vt.so.1 when LibraryPath errors,
+// as when a release-repackaged app carries neither a beside library nor
+// an embedded build but the system package provides one. New calls it;
+// call it earlier to report a missing library before showing a terminal.
 func Load() error {
 	load.once.Do(func() {
 		if !vt.Supported {
@@ -206,12 +209,18 @@ func Load() error {
 		var path string
 		if path, load.err = LibraryPath(); load.err == nil {
 			load.err = vt.Load(path)
+		} else if soname, ok := library.SystemLibrary(); ok {
+			if lerr := vt.Load(soname); lerr != nil {
+				load.err = errors.Join(load.err, fmt.Errorf("%w: install a compatible system libghostty-vt package, or build with the nsgo tool so it stages the library beside the executable", lerr))
+			} else {
+				load.err = nil
+			}
 		}
 	})
 	return load.err
 }
 
-// LibraryPath returns the embedded module identity in a browser, or the libghostty-vt the native terminal loads, the first of: the file $NSGO_GHOSTTY_VT names; the one beside the executable, or in its iOS or Catalyst GhosttyVT.framework or macOS Frameworks; the build the package embeds for the platform, written once into the user's cache (<cache>/nsgo/libghostty-vt/<sha256>/).
+// LibraryPath returns the embedded module identity in a browser, or the libghostty-vt the native terminal loads, the first of: the file $NSGO_GHOSTTY_VT names; the one beside the executable, or in its iOS or Catalyst GhosttyVT.framework or macOS Frameworks; the build the package embeds for the platform, written once into the user's cache (<cache>/nsgo/libghostty-vt/<sha256>/). On Linux this may error (no beside or embedded library) while Load still succeeds through the system libghostty-vt.so.1.
 func LibraryPath() (string, error) { return library.Find() }
 
 // New makes a terminal running opts.Command, or connected to opts.Conn.

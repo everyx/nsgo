@@ -4,6 +4,8 @@
 // $NSGO_GHOSTTY_VT names, the one the nsgo tool put into the app, or on
 // desktops the build for the platform the package embeds, written once
 // into the user's cache. Android's package places its build beside libnsgo.so.
+// On Linux terminal.Load falls back to the system libghostty-vt.so.1 when
+// Find fails; Find itself never returns that bare SONAME.
 //
 // The builds in lib/ come from Ghostty's sources at the commit the terminal binds, built by `go run ./tools/libghostty`. The nsgo tool signs them into iOS and tvOS apps as GhosttyVT.framework and into macOS apps' Frameworks, stages it beside Windows and Linux executables, and supplies an iOS or tvOS host's companion GhosttyVT.xcframework.
 package library
@@ -25,11 +27,24 @@ import (
 //   - on desktops, the build this package embeds for the platform,
 //     written once into the user's cache
 //     (<cache>/nsgo/libghostty-vt/<sha256>/).
+//
+// On Linux, when this fails, terminal.Load falls back to the system
+// libghostty-vt.so.1; Find itself never returns that bare SONAME.
 func Find() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = ""
+	}
+	return find(exe)
+}
+
+// find is Find for a given executable ("" when none could be named), so
+// tests can search a fixture app instead of the test binary's directory.
+func find(exe string) (string, error) {
 	if p := os.Getenv("NSGO_GHOSTTY_VT"); p != "" {
 		return p, nil
 	}
-	if exe, err := os.Executable(); err == nil {
+	if exe != "" {
 		if path := findInApp(exe); path != "" {
 			return path, nil
 		}
