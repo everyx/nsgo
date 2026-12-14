@@ -2402,6 +2402,10 @@ func (w *window) windowCommand(c *driver.WindowCommand) {
 		w.chrome.titleBar = c.TitleBar
 		w.chrome.height = c.Height
 		w.caption.hover, w.caption.pressed = caption.None, caption.None
+		if w.captionButtons() {
+			w.snapCaptionFade(time.Now(), w.currentCaptionLook())
+		}
+		w.redrawCaption()
 		w.applyDecorations()
 		w.showMenuBar()
 		w.applyTitleBarColor()

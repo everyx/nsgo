@@ -319,6 +319,40 @@ func (w *window) step(v *view, now time.Time) bool {
 	return keep
 }
 
+// stepCaption advances the caption buttons' fades to now, reports whether
+// one goes on, and redraws the buttons once while any was running at entry
+// (including the tick it settles in, so its last frame shows the target).
+func (w *window) stepCaption(now time.Time) bool {
+	anyActive := false
+	for _, f := range w.caption.fades {
+		anyActive = anyActive || f.active
+	}
+	if !anyActive {
+		return false
+	}
+	if w.motionReduced() {
+		for i := range w.caption.fades {
+			w.caption.fades[i].active = false
+		}
+		w.redrawCaption()
+		return false
+	}
+	running := false
+	for i := range w.caption.fades {
+		f := &w.caption.fades[i]
+		if !f.active {
+			continue
+		}
+		if now.Sub(f.start) >= captionTransitionDuration {
+			f.active = false
+		} else {
+			running = true
+		}
+	}
+	w.redrawCaption()
+	return running
+}
+
 // tick moves every animation to now and repaints, and runs the frame the app waits for at at, the zero time for the engine's clock; fromFrameClock says the frame clock's callback runs it, rather than the timer standing in for it.
 func (w *window) tick(at time.Time, fromFrameClock bool) {
 	defer w.reportGeometry()
@@ -341,6 +375,9 @@ func (w *window) tick(at time.Time, fromFrameClock bool) {
 		running = true
 	}
 	if w.stepImages(now) {
+		running = true
+	}
+	if w.stepCaption(now) {
 		running = true
 	}
 	if w.frameWanted.Swap(false) && w.engine != nil {

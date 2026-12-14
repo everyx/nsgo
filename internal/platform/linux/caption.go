@@ -5,6 +5,7 @@ package linux
 import (
 	"math"
 	"sync"
+	"time"
 
 	"github.com/ebitengine/purego"
 	"github.com/nsgo-dev/nsgo/internal/driver"
@@ -83,6 +84,8 @@ type captionState struct {
 	// drawn is the look the buttons were last drawn in, so a change of it redraws them.
 	drawn captionLook
 	icons captionIcons
+	// fades is each button's shown-color journey between states, indexed by button.
+	fades [caption.Close + 1]captionFade
 }
 
 // captionLook is what the buttons' drawing depends on beside the pointer.
@@ -208,6 +211,9 @@ func (w *window) setControls(c driver.WindowControls) {
 	}
 	w.caption.noButtons, w.caption.controls = c.Hidden, c.Style
 	w.caption.hover, w.caption.pressed, w.caption.held = caption.None, caption.None, false
+	if w.captionButtons() {
+		w.snapCaptionFade(time.Now(), w.currentCaptionLook())
+	}
 	w.updateEnvironment()
 	w.redrawCaption()
 }
@@ -236,12 +242,18 @@ func (w *window) followCaptionLook() {
 		return
 	}
 	look := w.currentCaptionLook()
+	cleared := false
 	if !look.placement.Contains(w.caption.hover) {
 		w.caption.hover = caption.None
+		cleared = true
 	}
 	if !look.placement.Contains(w.caption.pressed) {
 		w.caption.pressed = caption.None
 		w.caption.held = false
+		cleared = true
+	}
+	if cleared || look != w.caption.drawn {
+		w.snapCaptionFade(time.Now(), look)
 	}
 	if look != w.caption.drawn {
 		w.redrawCaption()
@@ -271,6 +283,7 @@ func (w *window) captionPress(at driver.Point, button uint32) bool {
 	if button == 1 {
 		w.caption.pressed = b
 		w.caption.hover = b
+		w.kickCaptionFade(time.Now(), w.currentCaptionLook())
 		w.redrawCaption()
 	}
 	return true
@@ -283,6 +296,7 @@ func (w *window) captionRelease(at driver.Point, button uint32) bool {
 	}
 	pressed := w.caption.pressed
 	w.caption.held, w.caption.pressed = false, caption.None
+	w.kickCaptionFade(time.Now(), w.currentCaptionLook())
 	w.redrawCaption()
 	if button == 1 && w.captionAt(at) == pressed {
 		w.runCaption(pressed)
@@ -316,7 +330,77 @@ func gdkButtonEventButton(event uintptr, typ int32) uint32 {
 func (w *window) setCaptionHover(b caption.Button) {
 	if w.caption.hover != b {
 		w.caption.hover = b
+		w.kickCaptionFade(time.Now(), w.currentCaptionLook())
 		w.redrawCaption()
+	}
+}
+
+// captionTarget returns the colors button b shows in look once any fade settles.
+func (w *window) captionTarget(b caption.Button, look captionLook) (driver.Color, driver.Color) {
+	enabled := caption.Enabled(b, w.chrome.constraints)
+	hovered := enabled && w.caption.hover == b
+	pressed := hovered && w.caption.pressed == b
+	return look.palette.background(w.caption.controls, hovered, pressed, enabled, look.inactive),
+		look.palette.foreground(hovered, enabled, look.inactive)
+}
+
+// shownCaptionColors returns the colors button b shows at now, first aiming
+// its fade at its current target: a first sight snaps instead of fading,
+// and so does a target that moved while no fade was running, since that is
+// a change of look the snapshot is the first to see, not a state change the
+// pointer paths already kicked a fade for.
+func (w *window) shownCaptionColors(b caption.Button, look captionLook, now time.Time) (driver.Color, driver.Color) {
+	toBg, toFg := w.captionTarget(b, look)
+	reduce := w.motionReduced()
+	old := w.caption.fades[b]
+	settled := !old.active || now.Sub(old.start) >= captionTransitionDuration
+	var f captionFade
+	if old.seen && settled && (old.toBg != toBg || old.toFg != toFg) {
+		f = captionFadeSnap(toBg, toFg, now)
+	} else {
+		f = captionFadeRetarget(old, toBg, toFg, now, reduce)
+	}
+	w.caption.fades[b] = f
+	if f.active && !w.ticking {
+		w.post(w.startClock)
+	}
+	return captionFadeShown(f, now, reduce)
+}
+
+// snapCaptionFade aims every placed button straight at its target in look:
+// a change of look takes effect at once, as it did before the fades, and
+// only hover and press, which kickCaptionFade serves, fade. It does not
+// redraw of its own.
+func (w *window) snapCaptionFade(now time.Time, look captionLook) {
+	if !w.captionButtons() {
+		return
+	}
+	for _, side := range [][]caption.Button{look.placement.LeftButtons(), look.placement.RightButtons()} {
+		for _, b := range side {
+			toBg, toFg := w.captionTarget(b, look)
+			w.caption.fades[b] = captionFadeSnap(toBg, toFg, now)
+		}
+	}
+}
+
+// kickCaptionFade aims every placed button's fade at its target in look and
+// starts the clock while any fade runs; it does not redraw of its own.
+func (w *window) kickCaptionFade(now time.Time, look captionLook) {
+	if !w.captionButtons() {
+		return
+	}
+	reduce := w.motionReduced()
+	anyActive := false
+	for _, side := range [][]caption.Button{look.placement.LeftButtons(), look.placement.RightButtons()} {
+		for _, b := range side {
+			toBg, toFg := w.captionTarget(b, look)
+			f := captionFadeRetarget(w.caption.fades[b], toBg, toFg, now, reduce)
+			w.caption.fades[b] = f
+			anyActive = anyActive || f.active
+		}
+	}
+	if anyActive {
+		w.startClock()
 	}
 }
 
@@ -359,22 +443,19 @@ func (w *window) snapshotCaption(snap uintptr, width float32) {
 	}
 	full := px(driver.Points(width))
 	g.ForEach(full, func(b caption.Button, left driver.Points) {
-		enabled := caption.Enabled(b, w.chrome.constraints)
-		hovered := enabled && w.caption.hover == b
-		pressed := hovered && w.caption.pressed == b
+		bg, fg := w.shownCaptionColors(b, look, time.Now())
 		bx, by, bw, bh, circular := captionButtonVisual(w.caption.controls, left, g.Top, g.Width, g.Height, circle)
 		radius := float32(0)
 		if circular {
 			radius = pt(min(bw, bh)) / 2
 		}
-		if bg := look.palette.background(w.caption.controls, hovered, pressed, enabled, look.inactive); bg&0xff != 0 {
+		if bg&0xff != 0 {
 			r := roundedRect(pt(bx), pt(by), pt(bw), pt(bh), radius)
 			gtkSnapshotPushRoundedClip(snap, &r)
 			col := rgba(bg)
 			gtkSnapshotAppendColor(snap, &col, &r.bounds)
 			gtkSnapshotPop(snap)
 		}
-		fg := look.palette.foreground(hovered, enabled, look.inactive)
 		if icons != nil {
 			if icon := icons.paintable(b, look.maximized); icon != 0 {
 				icons.snapshot(icon, snap, pt(bx+bw/2)-captionIconSize/2, pt(by+bh/2)-captionIconSize/2, fg)

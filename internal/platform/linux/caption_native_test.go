@@ -306,3 +306,196 @@ func TestHiddenTitleBarNativeThemeAppearance(t *testing.T) {
 		}
 	})
 }
+
+// TestWindowConstraintsCaptionFade hovers the close button of a hidden-title-bar
+// window and checks the pill fades to its hover color: a non-rest response
+// on the way, no overshoot past the target, and the exact target color once
+// the fade settles. The pill is sampled below its glyph, over the white app.
+func TestWindowConstraintsCaptionFade(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a window")
+	}
+	if err := openLibs(); err != nil {
+		t.Skip(err)
+	}
+	var setString func(uintptr, *byte, *byte, uintptr)
+	purego.RegisterLibFunc(&setString, gobjectLib, "g_object_set")
+	var prevLayout string
+	var layoutChanged bool
+	// Registered before startTestWindow, as in
+	// TestWindowConstraintsHiddenTitleBarButtons, so restoration runs after
+	// the window has closed.
+	t.Cleanup(func() {
+		if !layoutChanged {
+			return
+		}
+		restored := make(chan struct{})
+		restore := func() {
+			defer close(restored)
+			if settings := gtkSettingsGetDefault(); settings != 0 {
+				setString(settings, cstr("gtk-decoration-layout"), cstr(prevLayout), 0)
+			}
+		}
+		select {
+		case testWindowCalls() <- restore:
+		case <-time.After(10 * time.Second):
+			t.Error("the GTK thread did not accept decoration-layout cleanup")
+			return
+		}
+		select {
+		case <-restored:
+		case <-time.After(10 * time.Second):
+			t.Error("the GTK thread did not finish decoration-layout cleanup")
+		}
+	})
+	w := startTestWindow(t, func(*core.Scope) core.Node {
+		return core.View{Style: core.Style{Width: core.Pt(360), Height: core.Pt(240), Background: driver.RGB(0xffffff)}}
+	}, Options{Title: "nsgo-caption-fade", Width: 360, Height: 240, TitleBar: driver.TitleBarHidden})
+	w.onLoop(t, func() {
+		prevLayout = settingString(gtkSettingsGetDefault(), "gtk-decoration-layout")
+		setString(gtkSettingsGetDefault(), cstr("gtk-decoration-layout"), cstr(":minimize,maximize,close"), 0)
+		layoutChanged = true
+	})
+
+	center := func() driver.Point {
+		width := driver.Points(gtkWidgetGetWidth(w.surface))
+		return driver.Point{X: width - caption.Margin - caption.ButtonSize/2, Y: caption.DefaultHeight / 2}
+	}
+	// sample reads the pill pixel below the close glyph, on the loop.
+	sample := func() [4]int {
+		var px [4]int
+		w.onLoop(t, func() {
+			c := center()
+			x, y := float32(c.X), float32(c.Y+9)
+			paintable := gtkWidgetPaintableNew(w.surface)
+			defer gObjectUnref(paintable)
+			snap := gtkSnapshotNew()
+			gtkSnapshotTranslate(snap, &graphenePoint{-x, -y})
+			gdkPaintableSnapshot(paintable, snap, float64(gtkWidgetGetWidth(w.surface)), float64(gtkWidgetGetHeight(w.surface)))
+			node := gtkSnapshotFreeToNode(snap)
+			if node == 0 {
+				return
+			}
+			defer gskRenderNodeUnref(node)
+			pixels, _ := renderNodePixels(t, node, 16, 16)
+			px = [4]int{int(pixels[2]), int(pixels[1]), int(pixels[0]), int(pixels[3])} // cairo ARGB32 memory order is B,G,R,A
+		})
+		return px
+	}
+	// composite is target over the white app behind the pill.
+	composite := func(target driver.Color) [3]int {
+		var out [3]int
+		ch := captionChannels(target)
+		for i := range 3 {
+			out[i] = (ch[i]*ch[3] + 255*(255-ch[3]) + 127) / 255
+		}
+		return out
+	}
+
+	// Poll until the window has painted and the close fade has been seen at rest.
+	var rest [4]int
+	var restWant [3]int
+	var target driver.Color
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		w.onLoop(t, func() {
+			if f := w.caption.fades[caption.Close]; f.seen {
+				target = f.toBg
+			}
+		})
+		if target != 0 {
+			restWant = composite(target)
+			rest = sample()
+			ok := true
+			if rest[3] == 0 {
+				ok = false
+			}
+			for i := range 3 {
+				if d := rest[i] - restWant[i]; d < -2 || d > 2 {
+					ok = false
+				}
+			}
+			if ok {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("rest pill pixel %v never matched composite of %#08x over white %v", rest, uint32(target), restWant)
+		}
+	}
+
+	w.onLoop(t, func() {
+		c := center()
+		motionCallback(0, float64(c.X), float64(c.Y), w.handle)
+	})
+	var hoverWant [3]int
+	var hoverBg driver.Color
+	w.onLoop(t, func() {
+		hoverBg = w.caption.fades[caption.Close].toBg
+		hoverWant = composite(hoverBg)
+	})
+	responded := false
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		got := sample()
+		if got[3] == 0 {
+			continue // a snapshot taken before the surface repainted paints nothing there
+		}
+		for i := range 3 {
+			lo, hi := rest[i], hoverWant[i]
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			if got[i] < lo-1 || got[i] > hi+1 {
+				t.Errorf("pill pixel %v overshoots rest %v / hover %v toward %#08x channel", got, rest, hoverWant, uint32(hoverBg))
+				break
+			}
+		}
+		if got != rest {
+			responded = true
+		}
+		var active bool
+		w.onLoop(t, func() { active = w.caption.fades[caption.Close].active })
+		if !active {
+			break
+		}
+	}
+	if !responded {
+		t.Error("hovering the close button never faded its pill from rest")
+	}
+	// Settled: poll until the pill shows the hover target. A real pointer
+	// leave/enter on a crowded display can clear the synthetic hover, so
+	// re-issue the motion while polling instead of trusting one sample.
+	var settled [4]int
+	matched := false
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		var hover caption.Button
+		w.onLoop(t, func() {
+			hover = w.caption.hover
+			if hover == caption.Close {
+				hoverWant = composite(w.caption.fades[caption.Close].toBg)
+			}
+		})
+		if hover != caption.Close {
+			w.onLoop(t, func() {
+				c := center()
+				motionCallback(0, float64(c.X), float64(c.Y), w.handle)
+			})
+			continue
+		}
+		settled = sample()
+		if settled[3] == 0 {
+			continue
+		}
+		matched = true
+		for i := range 3 {
+			if d := settled[i] - hoverWant[i]; d < -1 || d > 1 {
+				matched = false
+			}
+		}
+		if matched {
+			break
+		}
+	}
+	if !matched {
+		t.Errorf("settled pill pixel %v never reached hover target %v (±1 per channel)", settled[:3], hoverWant)
+	}
+}

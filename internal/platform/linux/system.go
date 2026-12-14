@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -883,6 +884,10 @@ func (w *window) setConstraints(c driver.WindowConstraints) {
 	gtkWindowSetResizable(w.win, boolInt(!fixed))
 	w.updateWindowLimits()
 	w.updatePointerCursor()
+	if w.captionButtons() {
+		w.snapCaptionFade(time.Now(), w.currentCaptionLook())
+	}
+	w.redrawCaption()
 }
 
 // The keyvals of the menu bar's keys.
