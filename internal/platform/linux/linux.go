@@ -2404,6 +2404,8 @@ func (w *window) windowCommand(c *driver.WindowCommand) {
 		w.caption.hover, w.caption.pressed = caption.None, caption.None
 		if w.captionButtons() {
 			w.snapCaptionFade(time.Now(), w.currentCaptionLook())
+		} else {
+			clear(w.caption.fades[:])
 		}
 		w.redrawCaption()
 		w.applyDecorations()

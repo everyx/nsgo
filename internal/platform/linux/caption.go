@@ -213,6 +213,8 @@ func (w *window) setControls(c driver.WindowControls) {
 	w.caption.hover, w.caption.pressed, w.caption.held = caption.None, caption.None, false
 	if w.captionButtons() {
 		w.snapCaptionFade(time.Now(), w.currentCaptionLook())
+	} else {
+		clear(w.caption.fades[:])
 	}
 	w.updateEnvironment()
 	w.redrawCaption()
@@ -241,21 +243,24 @@ func (w *window) followCaptionLook() {
 	if !w.captionButtons() {
 		return
 	}
-	look := w.currentCaptionLook()
+	w.applyCaptionLook(w.currentCaptionLook(), time.Now())
+}
+
+// applyCaptionLook updates caption hover, press and fade state for look and
+// redraws when the look changed or a hovered/pressed button left the placement.
+func (w *window) applyCaptionLook(look captionLook, now time.Time) {
 	cleared := false
-	if !look.placement.Contains(w.caption.hover) {
+	if w.caption.hover != caption.None && !look.placement.Contains(w.caption.hover) {
 		w.caption.hover = caption.None
 		cleared = true
 	}
-	if !look.placement.Contains(w.caption.pressed) {
+	if w.caption.pressed != caption.None && !look.placement.Contains(w.caption.pressed) {
 		w.caption.pressed = caption.None
 		w.caption.held = false
 		cleared = true
 	}
 	if cleared || look != w.caption.drawn {
-		w.snapCaptionFade(time.Now(), look)
-	}
-	if look != w.caption.drawn {
+		w.snapCaptionFade(now, look)
 		w.redrawCaption()
 	}
 }
@@ -372,6 +377,7 @@ func (w *window) shownCaptionColors(b caption.Button, look captionLook, now time
 // only hover and press, which kickCaptionFade serves, fade. It does not
 // redraw of its own.
 func (w *window) snapCaptionFade(now time.Time, look captionLook) {
+	clear(w.caption.fades[:])
 	if !w.captionButtons() {
 		return
 	}
@@ -442,8 +448,9 @@ func (w *window) snapshotCaption(snap uintptr, width float32) {
 		gtkSnapshotAppendColor(snap, &col, &grapheneRect{pt(x), pt(y), pt(wd), pt(h)})
 	}
 	full := px(driver.Points(width))
+	now := time.Now()
 	g.ForEach(full, func(b caption.Button, left driver.Points) {
-		bg, fg := w.shownCaptionColors(b, look, time.Now())
+		bg, fg := w.shownCaptionColors(b, look, now)
 		bx, by, bw, bh, circular := captionButtonVisual(w.caption.controls, left, g.Top, g.Width, g.Height, circle)
 		radius := float32(0)
 		if circular {

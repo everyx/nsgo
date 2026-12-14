@@ -53,18 +53,18 @@ func captionFadeSnap(toBg, toFg driver.Color, now time.Time) captionFade {
 
 // captionFadeRetarget aims f at (toBg, toFg) from what it shows at now.
 func captionFadeRetarget(f captionFade, toBg, toFg driver.Color, now time.Time, reduce bool) captionFade {
-	if !f.seen {
+	if !f.seen || reduce {
 		return captionFadeSnap(toBg, toFg, now)
 	}
 	if f.active && f.toBg == toBg && f.toFg == toFg {
 		return f
 	}
-	fromBg, fromFg := captionFadeShown(f, now, reduce)
+	fromBg, fromFg := captionFadeShown(f, now, false)
 	return captionFade{
 		seen:   true,
 		fromBg: fromBg, toBg: toBg,
 		fromFg: fromFg, toFg: toFg,
 		start:  now,
-		active: !reduce && (fromBg != toBg || fromFg != toFg),
+		active: fromBg != toBg || fromFg != toFg,
 	}
 }

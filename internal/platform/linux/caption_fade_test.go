@@ -454,3 +454,46 @@ func TestCaptionFadeSnapCaptionFade(t *testing.T) {
 		t.Error("snap left the hover fade running")
 	}
 }
+
+// TestCaptionFadeFollowCaptionLookPreservesHoverFade checks that an unchanged
+// look (such as an unrelated updateEnvironment call while no button is pressed)
+// leaves an active hover fade running, while a real look or placement change
+// snaps the fades and redraws.
+func TestCaptionFadeFollowCaptionLookPreservesHoverFade(t *testing.T) {
+	draws := countCaptionDraws(t)
+	look := captionFadeLook()
+	w := captionFadeWindow(false, nil, true)
+	w.caption.drawn = look
+	t0 := time.Unix(1_700_000_000, 0)
+
+	w.snapCaptionFade(t0, look)
+	w.caption.hover = caption.Close
+	w.kickCaptionFade(t0, look)
+	if !w.caption.fades[caption.Close].active {
+		t.Fatal("hover kick did not activate the close fade")
+	}
+
+	// Same look with pressed == None must not clear or snap the hover fade.
+	w.applyCaptionLook(look, t0.Add(captionTransitionDuration/4))
+	if !w.caption.fades[caption.Close].active {
+		t.Fatal("unchanged applyCaptionLook snapped an active hover fade")
+	}
+	if *draws != 0 {
+		t.Errorf("unchanged applyCaptionLook drew %d times, want 0", *draws)
+	}
+
+	// Removing the hovered button from placement clears hover, clears its fade
+	// so no removed button remains active, and redraws.
+	noClose := look
+	noClose.placement = caption.ParsePlacement(":minimize,maximize")
+	w.applyCaptionLook(noClose, t0.Add(captionTransitionDuration/2))
+	if w.caption.hover != caption.None {
+		t.Errorf("hover after removing close button = %v, want None", w.caption.hover)
+	}
+	if w.caption.fades[caption.Close].active || w.caption.fades[caption.Close].seen {
+		t.Errorf("removed button fade = %+v, want cleared", w.caption.fades[caption.Close])
+	}
+	if *draws != 1 {
+		t.Errorf("placement change drew %d times, want 1", *draws)
+	}
+}

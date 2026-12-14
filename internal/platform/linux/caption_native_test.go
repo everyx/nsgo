@@ -352,6 +352,10 @@ func TestWindowConstraintsCaptionFade(t *testing.T) {
 		return core.View{Style: core.Style{Width: core.Pt(360), Height: core.Pt(240), Background: driver.RGB(0xffffff)}}
 	}, Options{Title: "nsgo-caption-fade", Width: 360, Height: 240, TitleBar: driver.TitleBarHidden})
 	w.onLoop(t, func() {
+		w.envPin = func(env driver.Environment) driver.Environment {
+			env.ReduceMotion = false
+			return env
+		}
 		prevLayout = settingString(gtkSettingsGetDefault(), "gtk-decoration-layout")
 		setString(gtkSettingsGetDefault(), cstr("gtk-decoration-layout"), cstr(":minimize,maximize,close"), 0)
 		layoutChanged = true
