@@ -777,6 +777,10 @@ jobs:
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: go tool nsgo test -target macos -run '^TestTerminal(KeybindOverridesZoomAndFocus|DefaultContextMenuActionsAndLanguage|SecondaryClickPolicyAndCustomMenu)$' -screenshots terminal-actions-screenshots ./base/terminal -- -count=1
+      - name: Test terminal close on macOS
+        run: go tool nsgo test -target macos -run '^(TestClose.*|TestWaitDoesNotReapStoppedChild|TestSessionGroups)$' ./base/terminal/internal/pty
+      - name: Test terminal natural exit on macOS
+        run: go tool nsgo test -target macos -run '^(TestTerminalNaturalExitIsFast|TestTerminalNaturalExitWithBackgroundHoldingTerminal|TestTerminalStdioClosedHangupResponds|TestTerminalStdioClosedHangupIgnored|TestViewCleanupWithInheritedHangupIgnored)$' ./base/terminal -- -count=1
       - name: Test GPU view pixels on macOS
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer

@@ -23,6 +23,8 @@ type sys struct {
 	closing   bool
 	groupSafe bool
 	shutdown  chan struct{}
+	// dead is closed by wait after waitForExit succeeds, before any shutdown wait, so Close can end early once the session is empty.
+	dead      chan struct{}
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -52,13 +54,16 @@ func (p *PTY) start(o Options) error {
 		return err
 	}
 	p.master, p.cmd = master, cmd
-	p.groupSafe, p.shutdown = true, make(chan struct{})
+	p.groupSafe, p.shutdown, p.dead = true, make(chan struct{}), make(chan struct{})
 	return nil
 }
 
 func (p *PTY) wait() (int, error) {
 	// Observe exit without reaping. Once Close starts, keep the child's PID reserved until the last group signal has been sent.
 	readyErr := waitForExit(p.cmd.Process.Pid)
+	if readyErr == nil {
+		close(p.dead) // Only the wait goroutine calls wait, so this is closed once.
+	}
 	p.mu.Lock()
 	if readyErr != nil {
 		// If the kernel cannot watch exit, os.Process still signals its child safely. Disable raw group signals before Wait may reap it.
@@ -123,7 +128,7 @@ func (p *PTY) ClearScreen() error { return nil }
 // Pid returns the process's ID.
 func (p *PTY) Pid() int { return p.cmd.Process.Pid }
 
-// Close hangs up the terminal and the process groups of its session: the process's and those of the jobs it started. Groups ignoring SIGHUP get SIGTERM after a grace period, then SIGKILL. It does not wait for exit; Wait includes the session's shutdown.
+// Close hangs up the terminal and the process groups of its session: the process's and those of the jobs it started. Groups ignoring SIGHUP get SIGTERM after a grace period, then SIGKILL, while any process remains. It does not wait for exit; Wait includes the session's shutdown, which ends early once the leader has exited and no other process remains in the session.
 func (p *PTY) Close() error {
 	p.closeOnce.Do(func() {
 		p.mu.Lock()
@@ -139,10 +144,37 @@ func (p *PTY) Close() error {
 		}
 		go func() {
 			defer close(p.shutdown)
+			pid := p.cmd.Process.Pid
+			deadline := time.Now()
+			// waitDead is consumed once: a member dying only after TERM, when dead was already consumed at the TERM stage, still waits for the +250ms KILL, as before; re-probing would add state for that case alone.
+			waitDead := p.dead
 			for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-				timer := time.NewTimer(closeGrace)
-				<-timer.C
-				_ = p.signal(sig)
+				deadline = deadline.Add(closeGrace)
+				if waitDead != nil {
+					select {
+					case <-waitDead:
+						waitDead = nil
+						if !sessionOthers(pid) {
+							return
+						}
+					default:
+					}
+				}
+				for {
+					timer := time.NewTimer(time.Until(deadline))
+					select {
+					case <-timer.C:
+						_ = p.signal(sig)
+					case <-waitDead:
+						timer.Stop()
+						waitDead = nil
+						if !sessionOthers(pid) {
+							return
+						}
+						continue
+					}
+					break
+				}
 			}
 		}()
 	})

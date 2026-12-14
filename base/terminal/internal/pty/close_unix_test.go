@@ -132,6 +132,45 @@ func TestCloseEscalatesIgnoringChild(t *testing.T) {
 	}
 }
 
+func TestCloseEndsEarlyWhenKilledAfterClose(t *testing.T) {
+	p := closeProcess(t, "printf 'ready\\n'; exec sleep 30")
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	select {
+	case <-p.Exited():
+	case <-time.After(250 * time.Millisecond):
+		t.Fatalf("process did not exit within 250ms of Kill after Close (elapsed %v)", time.Since(start))
+	}
+	// The hang-up sent by Close and the immediate Kill race to end the leader.
+	if code, err := p.Wait(); err != nil || (code != 128+int(syscall.SIGHUP) && code != 128+int(syscall.SIGKILL)) {
+		t.Fatalf("exit = %d, %v; want SIGHUP or SIGKILL", code, err)
+	}
+}
+
+func TestCloseWaitsFullGraceForIgnoringProcess(t *testing.T) {
+	p := closeProcess(t, "trap '' HUP TERM; printf 'ready\\n'; exec sleep 30")
+	start := time.Now()
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-p.Exited():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the process outlived its terminal")
+	}
+	if elapsed := time.Since(start); elapsed < 400*time.Millisecond {
+		t.Fatalf("exit after %v, want at least the full grace to SIGKILL", elapsed)
+	}
+	if code, err := p.Wait(); code != 128+int(syscall.SIGKILL) || err != nil {
+		t.Fatalf("exit = %d, %v; want SIGKILL", code, err)
+	}
+}
+
 func TestWaitDoesNotReapStoppedChild(t *testing.T) {
 	p := closeProcess(t, "printf 'ready\\n'; exec sleep 30")
 	if err := p.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
@@ -178,6 +217,9 @@ func TestCloseEndsGroupAfterLeaderExits(t *testing.T) {
 		t.Fatalf("group member readiness: %q, %v", line, err)
 	}
 	readyProcess(t, p)
+	if !sessionOthers(p.Pid()) {
+		t.Fatal("sessionOthers = false while the group member is running")
+	}
 	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -260,6 +302,12 @@ func TestSessionGroups(t *testing.T) {
 	p := closeProcess(t, "printf 'ready\\n'; exec sleep 30")
 	if got := sessionGroups(p.Pid()); !slices.Equal(got, []int{p.Pid()}) {
 		t.Fatalf("session groups = %v, want [%d]", got, p.Pid())
+	}
+	if sessionOthers(p.Pid()) {
+		t.Fatal("sessionOthers = true for a session holding only its leader")
+	}
+	if !sessionOthers(999999) {
+		t.Fatal("sessionOthers = false for a session whose leader was never seen")
 	}
 }
 

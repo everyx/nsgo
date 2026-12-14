@@ -87,6 +87,37 @@ const (
 	kinfoProcPidOffset = 40
 )
 
+// sessionOthers reports whether session sid has any process besides its leader (pid == sid). It is conservative: if the leader's own record is not seen, or enumeration itself fails, it reports true. A member hidden by the snapshot race (forked, exited and reaped between the sysctl snapshot and its getsid, so its child was never listed) is missed, which only leaves that child unsignalled; the goroutine then ends, so no reused PID is ever signalled.
+func sessionOthers(sid int) bool {
+	mib := [4]int32{ctlKern, kernProc, kernProcRUID, int32(syscall.Getuid())}
+	buf := userProcs(mib[:])
+	if buf == nil {
+		return true
+	}
+	seenLeader := false
+	for off := 0; off+kinfoProcSize <= len(buf); off += kinfoProcSize {
+		pid := int(*(*int32)(unsafe.Pointer(&buf[off+kinfoProcPidOffset])))
+		if pid == sid {
+			seenLeader = true
+			continue
+		}
+		if pid <= 0 {
+			continue
+		}
+		if s, err := syscall.Getsid(pid); err != nil || s != sid {
+			continue
+		}
+		return true
+	}
+	if !seenLeader {
+		// The sysctl list may omit a zombie leader; a live leader still answers getsid.
+		if _, err := syscall.Getsid(sid); err == nil {
+			seenLeader = true
+		}
+	}
+	return !seenLeader
+}
+
 // sessionGroups returns the process groups of this user's processes in session sid; nil if the kernel does not list them. Processes of other users could not be signalled anyway.
 func sessionGroups(sid int) []int {
 	mib := [4]int32{ctlKern, kernProc, kernProcRUID, int32(syscall.Getuid())}
