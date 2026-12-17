@@ -17,7 +17,7 @@ import (
 const lookCSS = `
 window.nsgo-transparent, window.nsgo-transparent > box { background: none; border: none; box-shadow: none; }
 window.nsgo-no-shadow, window.nsgo-no-shadow.csd { box-shadow: none; }
-:not(window):drop(active) { border-color: transparent; box-shadow: none; }
+.nsgo-surface:drop(active) { border-color: transparent; box-shadow: none; }
 video.nsgo-video { background: none; }
 `
 
@@ -74,7 +74,6 @@ func skipTaskbarHint() bool {
 
 // applyLook opens the window as opts ask: transparent, material, without a shadow, off the task list, with its title bar hidden.
 func (w *window) applyLook(opts Options) {
-	addLookCSS()
 	if opts.Transparent {
 		w.setTransparent(true)
 	}

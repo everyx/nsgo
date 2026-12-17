@@ -256,6 +256,11 @@ func (w *window) newViewWidget(v *view, pass bool) uintptr {
 	setWidget(widget, widgetRef{w: w, v: v})
 	if v != nil {
 		gSignalConnectData(widget, cstrNotifyHasFocus, cbControlFocus, w.handle, 0, 0)
+	} else {
+		// Only the surface owns the drop controllers, including in an embedded view.
+		bindLook()
+		addLookCSS()
+		gtkWidgetAddCSSClass(widget, cstr("nsgo-surface"))
 	}
 	return widget
 }
