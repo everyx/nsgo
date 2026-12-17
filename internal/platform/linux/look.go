@@ -13,10 +13,11 @@ import (
 
 // GTK 4 draws a window with an alpha channel wherever the display composites, an RGBA visual on X11 and any surface on Wayland, so a transparent window is an undecorated one whose theme background is gone: it loses the style class that paints it, and a style of NSGo's own clears it and the shadow GTK draws; its surface also leaves out the opaque fill behind the root (widget.go). NoShadow clears the shadow GTK draws around its own decorations; a window manager's, as on X11 with server-side ones, stays, as does the window manager's frame: NoShadow never trades it for GTK's client title bar. Without a compositor, as on X11 without a compositing manager, there is no alpha to show through and the window shows black where the app draws nothing, which the environment says (CanMakeWindowsTransparent). A transparent panel (SurfaceConfig.Transparent), whose content draws its own corners and shadow, is cleared the same way only where the display composites, keeping its background elsewhere; the environment's WindowTransparent says whether a window or panel shows through now. GTK 4 keeps a window off the task list only on X11, through its GdkX11Surface's hint, and Wayland has no such hint, which the environment says too (CanSkipTaskbar).
 
-// lookCSS clears the theme's background, border and shadow from windows of the classes NSGo gives them, from a transparent one's box, and from GtkVideo's opaque black default.
+// lookCSS clears the theme's background, border and shadow from windows of the classes NSGo gives them, from a transparent one's box, from GTK's drop-target accent border and inset shadow, and from GtkVideo's opaque black default.
 const lookCSS = `
 window.nsgo-transparent, window.nsgo-transparent > box { background: none; border: none; box-shadow: none; }
 window.nsgo-no-shadow, window.nsgo-no-shadow.csd { box-shadow: none; }
+:not(window):drop(active) { border-color: transparent; box-shadow: none; }
 video.nsgo-video { background: none; }
 `
 
@@ -73,6 +74,7 @@ func skipTaskbarHint() bool {
 
 // applyLook opens the window as opts ask: transparent, material, without a shadow, off the task list, with its title bar hidden.
 func (w *window) applyLook(opts Options) {
+	addLookCSS()
 	if opts.Transparent {
 		w.setTransparent(true)
 	}
