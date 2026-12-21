@@ -1303,6 +1303,9 @@ func (a *App) press(key, code string) {
 		a.keyMatcher.Reset()
 		return
 	}
+	if modifierKey(name) && !repeat {
+		a.modifierMove()
+	}
 	if id, consumed := a.keyMatcher.Match(names, a.focusKeyUse(), repeat, a.Clock.Now()); consumed {
 		if id != 0 {
 			a.dispatch(driver.Event{Kind: driver.EventKey, Count: id})
@@ -1664,13 +1667,20 @@ func (a *App) release(identity string, extra driver.Modifiers) {
 		return
 	}
 	delete(a.held, identity)
+	modifier := modifierKey(h.name)
 	if !h.reported {
+		if modifier {
+			a.modifierMove()
+		}
 		return
 	}
 	mods := a.heldModifiers()
 	mods.Control, mods.Alt, mods.Shift, mods.Platform = mods.Control || extra.Control, mods.Alt || extra.Alt, mods.Shift || extra.Shift, mods.Platform || extra.Platform
 	h.tree.Dispatch(driver.Event{Kind: driver.EventKeyUp, ID: h.id, Text: h.name, KeyCode: h.code, Modifiers: mods})
 	a.Settle()
+	if modifier {
+		a.modifierMove()
+	}
 }
 
 // withHeld returns key with the modifiers KeyDown holds before it, its own aside.

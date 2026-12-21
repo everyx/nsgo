@@ -741,6 +741,24 @@ func (a *App) mergeHeldModifiers(mods driver.Modifiers) driver.Modifiers {
 	}
 }
 
+// modifierMove reports a modifier key pressed or released under a resting
+// mouse as the platforms do: a move to where the mouse is to each hovered
+// view, with the modifiers held now.
+func (a *App) modifierMove() {
+	if a.target != nil || !a.mouseIn || len(a.hovered) == 0 {
+		return
+	}
+	mods, btn := a.heldModifiers(), a.heldMouseButton()
+	for _, h := range a.hovered {
+		if a.views[h.ID] != h {
+			continue
+		}
+		ev := a.pressEvent(h, a.mouse)
+		ev.Kind, ev.Count, ev.Button, ev.Modifiers = driver.EventMouseMove, 0, btn, mods
+		a.send(h, ev)
+	}
+}
+
 // checkMouseButton validates that button is one of the five mouse buttons.
 func (a *App) checkMouseButton(button driver.MouseButton) {
 	a.t.Helper()

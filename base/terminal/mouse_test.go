@@ -548,6 +548,41 @@ func TestViewAppliesOSC22MouseShape(t *testing.T) {
 	}
 }
 
+// TestViewLinkHoverFollowsModifierKeys presses and releases the link
+// modifier under a resting pointer without moving it: the hovered link arms
+// and unarms at once, lying over the program's cursor shape again after.
+func TestViewLinkHoverFollowsModifierKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  core.Environment
+	}{
+		{"command", core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}},
+		{"control", core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, term, _, ref := mouseAppIn(t, tc.env, nil)
+			const screen = "id:terminal-screen"
+			waitCursor := func(want core.Cursor) {
+				t.Helper()
+				app.WaitUntil(5*time.Second, func() bool { return app.CursorAt(screen).Cursor == want })
+			}
+			term.Feed([]byte("\x1b[Hhttps://example.com plain\x1b]22;wait\x1b\\"))
+			waitCursor(core.CursorWait)
+			app.HoverAt(screen, mouseAt(app, ref, 2, 0))
+			waitCursor(core.CursorWait)
+
+			// mod is Command on Apple keyboards and Control elsewhere, as
+			// opensLinks reads them.
+			app.KeyDown("mod")
+			waitCursor(core.CursorPointer)
+			app.WaitUntil(5*time.Second, func() bool { return ref.v.linkOn.GetUntracked() })
+			app.KeyUp("mod")
+			waitCursor(core.CursorWait)
+			app.WaitUntil(5*time.Second, func() bool { return !ref.v.linkOn.GetUntracked() })
+		})
+	}
+}
+
 func TestViewMouseTrackingDefaultCursor(t *testing.T) {
 	app, term, _, ref := mouseApp(t, nil)
 	const screen = "id:terminal-screen"
