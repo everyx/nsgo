@@ -933,6 +933,7 @@ func keyPressedCallback(controller uintptr, keyval, keycode, state uint32, data 
 	}
 	if !repeat {
 		w.held[keycode] = heldKey{keyval: keyval}
+		w.modifierMoved(keycode, keyval, state, true)
 	}
 	if keyval < gdkShiftL || keyval > gdkHyperR {
 		w.engine.InputModality(driver.ModalityKeyboard)
@@ -988,7 +989,6 @@ func (w *window) setupInputs() {
 	gtkEventControllerSetPropagationPhase(keys, propagationPhaseCapture)
 	gSignalConnect(keys, "key-pressed", cbKeyPressed, w.handle)
 	gSignalConnect(keys, "key-released", cbKeyReleased, w.handle)
-	gSignalConnect(keys, "modifiers", cbModifiers, w.handle)
 	// A window of its own hears every key; a host's widget those pressed
 	// while the focus is in it.
 	if w.embedded {
@@ -1771,27 +1771,45 @@ func (w *window) shortcut(keyval, state uint32, repeat bool) bool {
 func keyReleasedCallback(controller uintptr, keyval, keycode, state uint32, data uintptr) {
 	if w := windowOf(data); w != nil && !w.ignoreTestInputEvent(controller) {
 		w.noteInputController(controller)
+		w.modifierMoved(keycode, keyval, state, false)
 		w.keyUp(keycode, keyval, state)
 		w.menuBarKey(keyval, state, false, false)
 	}
 }
 
-// modifiersCallback reports a modifier key pressed or released while the
-// pointer rests over the window as a mouse move to where it is with the
-// new modifiers, so a view hears Control come and go under a still mouse.
-func modifiersCallback(controller uintptr, state uint32, data uintptr) int32 {
-	w := windowOf(data)
-	if w == nil {
-		return 0
+// modifierMoved reports a modifier key pressed or released while the pointer
+// rests over the window as a mouse move to where it is with the modifiers
+// after the change, so a view hears Control come and go under a still mouse.
+// GDK's state at a press is before the key and at a release still holds it,
+// which keyEvent adjusts from the key.
+func (w *window) modifierMoved(keycode, keyval, state uint32, down bool) {
+	if _, ok := modifierKeyvals[keyval]; !ok {
+		return
 	}
-	if w.ignoreTestInputEvent(controller) {
-		return 1
-	}
+	_, mods, _ := w.keyEvent(keycode, keyval, state, down)
 	if !w.pointerIn || state&gdkButtonsMask != 0 {
-		return 0
+		return
 	}
-	w.mouseMoved(state)
-	return 0
+	w.pointerState = (w.pointerState & gdkButtonsMask) | modifierState(mods)
+	w.mouseMoved(mods)
+}
+
+// modifierState returns the GDK state bits of mods.
+func modifierState(mods driver.Modifiers) uint32 {
+	var state uint32
+	if mods.Shift {
+		state |= gdkShift
+	}
+	if mods.Control {
+		state |= gdkControl
+	}
+	if mods.Alt {
+		state |= gdkAlt
+	}
+	if mods.Platform {
+		state |= gdkSuper
+	}
+	return state
 }
 
 // keyName names a keyval as core.NormalizeKey does, or "" for a key it

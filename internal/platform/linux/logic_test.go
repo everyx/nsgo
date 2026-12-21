@@ -1521,6 +1521,75 @@ func placeViews(vs ...*view) []*view {
 	return out
 }
 
+// TestModifierKeyUnderRestingPointerMovesHover holds a modifier key pressed
+// or released under a resting pointer to a mouse move with the modifiers
+// after the change: GDK's state at a press is before the key and at a
+// release still holds it, as the test host and GTK report it.
+func TestModifierKeyUnderRestingPointerMovesHover(t *testing.T) {
+	prevRoot := gtkWidgetGetRoot
+	gtkWidgetGetRoot = func(uintptr) uintptr { return 0 }
+	t.Cleanup(func() { gtkWidgetGetRoot = prevRoot })
+	var events []driver.Event
+	eng := engine.Start(noopPlatform{}, func(*core.Scope) core.Node { return core.View{} }, engine.Options{
+		Event: func(_ uint32, ev driver.Event) {
+			if ev.Kind == driver.EventMouseMove {
+				events = append(events, ev)
+			}
+		},
+	})
+	t.Cleanup(eng.Close)
+	visible := driver.ViewStyle{Opacity: 1}
+	root := &view{
+		id: 1, kind: driver.KindView, style: new(visible),
+		events: 1 << driver.EventMouseMove,
+		frame:  driver.Bounds{Size: driver.Size{Width: 200, Height: 100}},
+	}
+	w := &window{
+		engine:      eng,
+		root:        root.id,
+		views:       []*view{nil, root},
+		pointerIn:   true,
+		lastPointer: driver.Point{X: 50, Y: 50},
+	}
+	h := registerWindow(w)
+	w.handle = h
+	t.Cleanup(func() { windowHandles.Delete(h) })
+
+	const ctrlL, shiftL = 0xffe3, 0xffe1
+	const controlCode, shiftCode = 37, 50
+	expect := func(want driver.Modifiers) {
+		t.Helper()
+		got := events
+		events = nil
+		if len(got) != 1 || got[0].ID != root.id || got[0].Modifiers != want {
+			t.Fatalf("modifier move = %+v, want one EventMouseMove with %+v", got, want)
+		}
+	}
+	keyPressedCallback(0, ctrlL, controlCode, 0, h)
+	expect(driver.Modifiers{Control: true})
+	keyReleasedCallback(0, ctrlL, controlCode, gdkControl, h)
+	expect(driver.Modifiers{})
+
+	keyPressedCallback(0, shiftL, shiftCode, 0, h)
+	expect(driver.Modifiers{Shift: true})
+	keyPressedCallback(0, ctrlL, controlCode, gdkShift, h)
+	expect(driver.Modifiers{Control: true, Shift: true})
+	keyReleasedCallback(0, ctrlL, controlCode, gdkControl|gdkShift, h)
+	expect(driver.Modifiers{Shift: true})
+	keyReleasedCallback(0, shiftL, shiftCode, gdkShift, h)
+	expect(driver.Modifiers{})
+
+	// A modifier under a held button leaves the hover move alone.
+	keyPressedCallback(0, ctrlL, controlCode, gdkButton1, h)
+	if len(events) != 0 {
+		t.Fatalf("modifier move with a button held = %+v, want none", events)
+	}
+	keyReleasedCallback(0, ctrlL, controlCode, gdkControl|gdkButton1, h)
+	if len(events) != 0 {
+		t.Fatalf("modifier move with a button held = %+v, want none", events)
+	}
+}
+
 type noopPlatform struct{}
 
 func (noopPlatform) Prepare(*driver.AttributedText) driver.PreparedText { return noopPreparedText{} }
