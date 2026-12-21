@@ -166,11 +166,7 @@ func (w *window) showAnimated() {
 			copy := vals
 			v.animated = &copy
 		}
-		inv, scaleChanged := classifyAnimatedInvalidation(prev, vals, v.viewStyle().BackfaceHidden)
-		w.invalidate(v, inv)
-		if scaleChanged {
-			w.redrawCanvasesUnder(v)
-		}
+		w.invalidate(v, classifyAnimatedInvalidation(prev, vals, v.viewStyle().BackfaceHidden))
 	})
 	if ch := canvases.Load(); ch != nil {
 		ch.changedCanvases(w)
@@ -295,16 +291,22 @@ func (w *window) step(v *view, now time.Time) bool {
 			// The transition no longer keeps the keyframe out of the snapshot,
 			// which invalidate may not have noticed (invalidateNone).
 			w.keyframeChanged(v)
-			if allocSelf && v.widget != 0 {
-				w.queueAllocate(v.widget)
+			if allocSelf {
+				if v.widget != 0 {
+					w.queueAllocate(v.widget)
+				}
+				w.redrawCanvasesUnder(v)
 			}
 		} else {
 			p := t.curve.At(float64(elapsed) / float64(t.duration))
 			t.shown = driver.MixStyles(t.from, t.to, p, t.props)
 			inv, allocSelf := classifyStyleInvalidation(&prev, &t.shown, false, false)
 			w.invalidate(v, inv)
-			if allocSelf && v.widget != 0 {
-				w.queueAllocate(v.widget)
+			if allocSelf {
+				if v.widget != 0 {
+					w.queueAllocate(v.widget)
+				}
+				w.redrawCanvasesUnder(v)
 			}
 			keep = true
 		}
@@ -316,6 +318,9 @@ func (w *window) step(v *view, now time.Time) bool {
 		default:
 			w.changed(v)
 		}
+		if a.Keyframes.MovesBounds() {
+			w.redrawCanvasesUnder(v)
+		}
 		if _, running := a.At(now.Sub(v.keyframeStart)); running {
 			keep = true
 		}
@@ -323,6 +328,7 @@ func (w *window) step(v *view, now time.Time) bool {
 		// The animation stopped or its style left it: v's placement takes the
 		// keyframe again, with one allocation of its parent.
 		w.moved(v)
+		w.redrawCanvasesUnder(v)
 	}
 	if velocity, ok := v.wheel.Settled(now); ok {
 		w.settle(v, velocity)

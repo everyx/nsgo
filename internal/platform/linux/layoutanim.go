@@ -104,6 +104,7 @@ func (w *window) present(v *view) {
 		return
 	}
 	w.moved(v)
+	w.redrawCanvasesUnder(v)
 }
 
 // animatesLayout reports whether a commit's layout animation may move v:
@@ -163,6 +164,7 @@ func (w *window) inserted(v, parent *view, lb *layoutBatch) {
 	l := w.layoutOf(v)
 	l.fade, l.fadeStart, l.out, l.shownPart = lb.anim.Create, lb.at, false, 0
 	w.moved(v)
+	w.redrawCanvasesUnder(v)
 }
 
 // contentAt returns where v's content shows in the window: its frame mid
@@ -200,6 +202,7 @@ func (w *window) match(v, old *view, lb *layoutBatch) {
 		w.queueAllocate(v.widget)
 	}
 	w.moved(v)
+	w.redrawCanvasesUnder(v)
 }
 
 // retiring reports whether v, deleted by the commit, leaves animated:

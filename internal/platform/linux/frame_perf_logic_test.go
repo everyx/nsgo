@@ -158,7 +158,6 @@ func TestClassifyAnimatedInvalidation(t *testing.T) {
 		old, next driver.AnimatedValues
 		backface  bool
 		wantInv   viewInvalidation
-		wantScale bool
 	}{
 		{
 			name:    "unchanged",
@@ -173,11 +172,10 @@ func TestClassifyAnimatedInvalidation(t *testing.T) {
 			wantInv: invalidateReposition,
 		},
 		{
-			name:      "scale repositions and flags raster scale",
-			old:       driver.AnimatedValues{Set: 1 << driver.PropScale, Scale: 1},
-			next:      driver.AnimatedValues{Set: 1 << driver.PropScale, Scale: 2},
-			wantInv:   invalidateReposition,
-			wantScale: true,
+			name:    "scale repositions",
+			old:     driver.AnimatedValues{Set: 1 << driver.PropScale, Scale: 1},
+			next:    driver.AnimatedValues{Set: 1 << driver.PropScale, Scale: 2},
+			wantInv: invalidateReposition,
 		},
 		{
 			name:     "translate with backface hidden invalidates both",
@@ -205,18 +203,16 @@ func TestClassifyAnimatedInvalidation(t *testing.T) {
 			wantInv: invalidateBoth,
 		},
 		{
-			name:      "clearing scale bit repositions and flags scale",
-			old:       driver.AnimatedValues{Set: 1 << driver.PropScaleX, ScaleX: 1.5},
-			next:      driver.AnimatedValues{},
-			wantInv:   invalidateReposition,
-			wantScale: true,
+			name:    "clearing scale bit repositions",
+			old:     driver.AnimatedValues{Set: 1 << driver.PropScaleX, ScaleX: 1.5},
+			next:    driver.AnimatedValues{},
+			wantInv: invalidateReposition,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			inv, scale := classifyAnimatedInvalidation(tc.old, tc.next, tc.backface)
-			if inv != tc.wantInv || scale != tc.wantScale {
-				t.Fatalf("classifyAnimatedInvalidation() = (%v, %v), want (%v, %v)", inv, scale, tc.wantInv, tc.wantScale)
+			if inv := classifyAnimatedInvalidation(tc.old, tc.next, tc.backface); inv != tc.wantInv {
+				t.Fatalf("classifyAnimatedInvalidation() = %v, want %v", inv, tc.wantInv)
 			}
 		})
 	}
@@ -376,8 +372,7 @@ func BenchmarkClassifyAnimatedInvalidation(b *testing.B) {
 	next := driver.AnimatedValues{Set: 1 << driver.PropTranslateX, TranslateX: 12.5}
 	b.ReportAllocs()
 	for b.Loop() {
-		inv, scale := classifyAnimatedInvalidation(old, next, false)
-		if inv != invalidateReposition || scale {
+		if inv := classifyAnimatedInvalidation(old, next, false); inv != invalidateReposition {
 			b.Fatal("unexpected classification")
 		}
 	}

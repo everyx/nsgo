@@ -70,6 +70,7 @@ func (w *window) configureScrollZoom(v *view, old *driver.ScrollConfig) {
 				w.queueAllocate(v.widget)
 			}
 			w.moved(v)
+			w.redrawCanvasesUnder(v)
 		}
 		return
 	}
@@ -79,6 +80,7 @@ func (w *window) configureScrollZoom(v *view, old *driver.ScrollConfig) {
 			w.queueAllocate(v.widget)
 		}
 		w.moved(v)
+		w.redrawCanvasesUnder(v)
 		return
 	}
 	if c.MinZoomScale != old.MinZoomScale || c.MaxZoomScale != old.MaxZoomScale {
@@ -90,6 +92,7 @@ func (w *window) configureScrollZoom(v *view, old *driver.ScrollConfig) {
 				w.queueAllocate(v.widget)
 			}
 			w.moved(v)
+			w.redrawCanvasesUnder(v)
 		}
 	}
 	if c.ZoomScale != old.ZoomScale {
@@ -325,6 +328,7 @@ func (w *window) stick(v *view, shift driver.Point) {
 	f.Origin.Y += shift.Y
 	v.frame = f
 	w.reposition(v)
+	w.redrawCanvasesUnder(v)
 }
 
 func (w *window) repinBound() {

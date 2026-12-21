@@ -651,7 +651,9 @@ func (w *window) changed(v *view) {
 	}
 }
 
-// invalidate applies a classified invalidation to v.
+// invalidate applies a classified invalidation to v. A placement or transform
+// change re-snapshots the canvas views under v, whose cached snapshots bake in
+// their device-pixel origin from every ancestor's placement.
 func (w *window) invalidate(v *view, inv viewInvalidation) {
 	switch inv {
 	case invalidateDraw:
@@ -660,6 +662,9 @@ func (w *window) invalidate(v *view, inv viewInvalidation) {
 		w.reposition(v)
 	case invalidateBoth:
 		w.moved(v)
+	}
+	if inv == invalidateReposition || inv == invalidateBoth {
+		w.redrawCanvasesUnder(v)
 	}
 }
 

@@ -2156,10 +2156,10 @@ func (w *window) apply(b *driver.MountBatch) {
 			}
 			inv, allocSelf := classifyStyleInvalidation(oldStyle, v.viewStyle(), hadTransition, v.transition != nil)
 			w.invalidate(v, inv)
-			if allocSelf && v.widget != 0 {
-				w.queueAllocate(v.widget)
-			}
-			if v.viewStyle().Transform.RasterScale() != oldStyle.Transform.RasterScale() {
+			if allocSelf {
+				if v.widget != 0 {
+					w.queueAllocate(v.widget)
+				}
 				w.redrawCanvasesUnder(v)
 			}
 			if v.viewStyle().Cursor != oldStyle.Cursor || v.viewStyle().CursorImage != oldStyle.CursorImage {

@@ -68,11 +68,10 @@ func classifyStyleInvalidation(old, next *driver.ViewStyle, hadTransition, hasTr
 }
 
 // classifyAnimatedInvalidation decides what GTK invalidation changing a view's
-// bound animated values from old to next requires, and whether the raster scale
-// changed (which requires canvas redraw).
-func classifyAnimatedInvalidation(old, next driver.AnimatedValues, backfaceHidden bool) (inv viewInvalidation, scaleChanged bool) {
+// bound animated values from old to next requires.
+func classifyAnimatedInvalidation(old, next driver.AnimatedValues, backfaceHidden bool) viewInvalidation {
 	if old == next {
-		return invalidateNone, false
+		return invalidateNone
 	}
 	changedBits := old.Set ^ next.Set
 	transformChanged := changedBits&driver.AnimatedTransformMask != 0 ||
@@ -80,9 +79,6 @@ func classifyAnimatedInvalidation(old, next driver.AnimatedValues, backfaceHidde
 			(old.TranslateX != next.TranslateX || old.TranslateY != next.TranslateY ||
 				old.Scale != next.Scale || old.ScaleX != next.ScaleX || old.ScaleY != next.ScaleY ||
 				old.Rotate != next.Rotate || old.RotateX != next.RotateX || old.RotateY != next.RotateY)
-	const scaleMask = 1<<driver.PropScale | 1<<driver.PropScaleX | 1<<driver.PropScaleY
-	scaleChanged = changedBits&scaleMask != 0 ||
-		(old.Set&next.Set)&scaleMask != 0 && (old.Scale != next.Scale || old.ScaleX != next.ScaleX || old.ScaleY != next.ScaleY)
 	paintMask := ^driver.AnimatedTransformMask
 	paintChanged := changedBits&paintMask != 0 ||
 		(old.Set&next.Set)&paintMask != 0 &&
@@ -92,13 +88,13 @@ func classifyAnimatedInvalidation(old, next driver.AnimatedValues, backfaceHidde
 				old.TextColor != next.TextColor)
 	switch {
 	case transformChanged && (paintChanged || backfaceHidden):
-		return invalidateBoth, scaleChanged
+		return invalidateBoth
 	case transformChanged:
-		return invalidateReposition, scaleChanged
+		return invalidateReposition
 	case paintChanged:
-		return invalidateDraw, scaleChanged
+		return invalidateDraw
 	default:
-		return invalidateNone, scaleChanged
+		return invalidateNone
 	}
 }
 

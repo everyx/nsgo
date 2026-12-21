@@ -679,9 +679,12 @@ func revealLayoutCallback(clock, data uintptr) {
 	w.revealCanvases()
 }
 
-// redrawCanvasesUnder queues a redraw for any canvas view in v's subtree when
-// an ancestor's transform scale changes (so canvasRasterScale updates cleanly
-// even when reposition keeps ancestor render nodes cached).
+// redrawCanvasesUnder queues a redraw for any canvas view in v's subtree.
+// canvasSnap bakes the canvas's device-pixel origin from every ancestor's
+// placement and transform into its cached snapshot, and canvasRasterScale
+// follows their scale, so a view invalidated for a placement or transform
+// change re-snapshots the canvases under it even while GTK keeps their cached
+// render nodes.
 func (w *window) redrawCanvasesUnder(v *view) {
 	if v == nil || v.deleted {
 		return
