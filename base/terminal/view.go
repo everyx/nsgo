@@ -43,6 +43,10 @@ type View struct {
 	Terminal *Terminal
 	// AllowClipboardRead and AllowClipboardWrite permit program-initiated reads and writes (OSC 52 / Kitty), denied by default. Apps own consent UI. An explicit user paste independently offers only its text/PNG snapshot.
 	AllowClipboardRead, AllowClipboardWrite bool
+	// CopyOnSelect puts each mouse selection on the primary selection, as Ghostty's copy-on-select = primary does, without changing the regular clipboard.
+	CopyOnSelect bool
+	// MiddleClickAction is what a middle click does. MiddleClickIgnore by default; MiddleClickPasteFromSelection pastes the primary selection while the system allows middle-click primary paste (Env.PrimaryPaste).
+	MiddleClickAction MiddleClickAction
 	// Font is the terminal's font: the platform's fixed-pitch font at 13
 	// points when its family and size are unset. Bold and italic text
 	// take its variants.
@@ -1507,6 +1511,23 @@ func (v *view) scrollPages(pages int) bool {
 	return true
 }
 
+// copyPrimarySelection puts the selection on the primary selection.
+func (v *view) copyPrimarySelection() {
+	t := v.t
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	var text string
+	if t.term != nil {
+		text, _ = t.term.SelectionText()
+	}
+	t.mu.Unlock()
+	if text != "" {
+		v.cx.SetPrimarySelection(text)
+	}
+}
+
 // copy puts the selection on the clipboard.
 func (v *view) copy() {
 	t := v.t
@@ -1543,6 +1564,9 @@ func (v *view) selectAll() {
 	}
 	t.mu.Unlock()
 	v.finishSelectionUpdate(needMain, needOverlay, selChanged, anySel)
+	if v.p.CopyOnSelect {
+		v.copyPrimarySelection()
+	}
 }
 
 // cellAt returns the cell under a point of the scroll layer's content, and
@@ -1785,6 +1809,9 @@ func (v *view) pressUp(e core.PressEvent) {
 	}
 	t.mu.Unlock()
 	v.finishSelectionUpdate(needMain, needOverlay, selChanged, anySel)
+	if v.p.CopyOnSelect {
+		v.copyPrimarySelection()
+	}
 }
 
 func (v *view) openLink(l Link) {

@@ -249,6 +249,11 @@ func (v *view) contextMenu(e core.ContextMenuEvent) {
 }
 
 func (v *view) mouseDown(e core.MouseButtonEvent) {
+	if e.Button == core.MouseButtonMiddle && v.p.MiddleClickAction == MiddleClickPasteFromSelection && !v.p.ReadOnly {
+		if v.middlePastes(e.Modifiers) {
+			return
+		}
+	}
 	enabled := v.mouseEnabled()
 	t := v.t
 	if t == nil || !enabled {
@@ -292,6 +297,28 @@ func (v *view) mouseDown(e core.MouseButtonEvent) {
 	if v.setSelectionLocked(nil) {
 		t.redraw()
 	}
+}
+
+// middlePastes handles a middle click as MiddleClickPasteFromSelection. It
+// reports false when the program's mouse tracking takes the button instead.
+func (v *view) middlePastes(mods core.Modifiers) bool {
+	t := v.t
+	if t == nil {
+		return false
+	}
+	enabled := v.mouseEnabled()
+	t.mu.Lock()
+	reporting := t.term != nil && enabled && !mods.Shift && t.term.MouseTracking()
+	t.mu.Unlock()
+	if reporting {
+		return false
+	}
+	if !v.cx.Env().PrimarySelection() || !v.cx.Env().PrimaryPaste() {
+		return true
+	}
+	v.sinkRef.Focus()
+	v.pasteFromSelection()
+	return true
 }
 
 func (v *view) mouseUp(e core.MouseButtonEvent) {

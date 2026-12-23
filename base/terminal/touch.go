@@ -33,6 +33,14 @@ func (r *Ref) Paste() {
 	}
 }
 
+// PasteFromSelection pastes the primary selection, bracketed as the program
+// asks. It is a no-op where the platform has no primary selection.
+func (r *Ref) PasteFromSelection() {
+	if r.v != nil {
+		r.v.pasteFromSelection()
+	}
+}
+
 // SelectAll selects the scrollback and the screen.
 func (r *Ref) SelectAll() {
 	if r.v != nil {
@@ -290,6 +298,13 @@ func (v *view) ensureGesture() bool {
 func (v *view) paste() {
 	if v.clipboard != nil && !v.p.ReadOnly {
 		v.clipboard.pasteClipboard()
+	}
+}
+
+// pasteFromSelection pastes the primary selection into the program.
+func (v *view) pasteFromSelection() {
+	if v.clipboard != nil && !v.p.ReadOnly {
+		v.clipboard.pasteSelection()
 	}
 }
 

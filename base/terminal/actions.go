@@ -34,6 +34,8 @@ const (
 	ScrollPageUp
 	// ScrollPageDown scrolls the viewport down by one page, or Amount pages when set.
 	ScrollPageDown
+	// PasteFromSelection pastes the primary selection, as Ghostty's paste_from_selection.
+	PasteFromSelection
 )
 
 // Keybind binds Key, as core.Scope.OnKey names it, to Action. Amount is the point size for SetFontSize and the step for Increase/DecreaseFontSize, one point when zero. Bindings run only while the terminal input is focused and no input method is composing.
@@ -52,6 +54,16 @@ const (
 	RightClickCopy
 	RightClickCopyOrPaste
 	RightClickIgnore
+)
+
+// MiddleClickAction is what the view does on a middle click. A program that captures the mouse takes it before these UI actions.
+type MiddleClickAction uint8
+
+const (
+	// MiddleClickIgnore leaves a middle click to selection and the app.
+	MiddleClickIgnore MiddleClickAction = iota
+	// MiddleClickPasteFromSelection pastes the primary selection on a middle click while the system uses middle-click primary paste (Env.PrimaryPaste) and the platform has a primary selection (Env.PrimarySelection), as GTK's widgets do.
+	MiddleClickPasteFromSelection
 )
 
 func configuredFontSize(font core.Font) core.Points {
@@ -117,6 +129,8 @@ func (v *view) perform(action Action, amount core.Points) bool {
 		v.copy()
 	case PasteFromClipboard:
 		v.paste()
+	case PasteFromSelection:
+		v.pasteFromSelection()
 	case SelectAll:
 		v.selectAll()
 	case ClearScreen:

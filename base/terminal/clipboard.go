@@ -14,6 +14,7 @@ type clipboardHost struct {
 	t           *Terminal
 	cx          *core.Scope
 	read, write bool
+	primary     bool
 	pending     map[*clipboardRead]struct{}
 	paste       *clipboardContents
 }
@@ -35,7 +36,8 @@ func (v *view) bindClipboard() {
 	t := v.t
 	access := v.cx.CheckAccess(core.AccessRequest{Permission: core.AccessClipboard}) == nil
 	h := &clipboardHost{t: t, cx: v.cx, read: v.p.AllowClipboardRead && access,
-		write: v.p.AllowClipboardWrite && access, pending: make(map[*clipboardRead]struct{})}
+		write: v.p.AllowClipboardWrite && access, primary: v.cx.Env().PrimarySelection(),
+		pending: make(map[*clipboardRead]struct{})}
 	v.clipboard = h
 	t.mu.Lock()
 	if t.clipboard != nil {
@@ -92,7 +94,7 @@ func (t *Terminal) requestClipboard(req vt.ClipboardRead) (vt.ClipboardReply, vt
 
 func (r *clipboardRead) dispatch() {
 	h := r.host
-	if h == nil || r.request.Primary {
+	if h == nil {
 		r.finish(false, nil)
 		return
 	}
@@ -107,6 +109,24 @@ func (r *clipboardRead) dispatch() {
 		}
 		if !h.read || h.cx.CheckAccess(core.AccessRequest{Permission: core.AccessClipboard}) != nil {
 			r.finish(false, nil)
+			return
+		}
+		if r.request.Primary {
+			if !h.cx.Env().PrimarySelection() {
+				r.finish(false, nil)
+				return
+			}
+			h.cx.ReadPrimarySelection(func(text string) {
+				if !h.live() {
+					r.finish(false, nil)
+					return
+				}
+				c := &clipboardContents{data: make(map[string][]byte)}
+				if text != "" {
+					c.data["text/plain"] = []byte(text)
+				}
+				r.finish(true, c)
+			})
 			return
 		}
 		h.readContents(r.request.Mimes, r.request.List, func(c *clipboardContents) { r.finish(true, c) })
@@ -139,26 +159,32 @@ func (r *clipboardRead) finishLocked(allowed bool, c *clipboardContents) {
 	r.t.term.AnswerClipboard(r.deferred, allowed, contents, available)
 }
 
-// writeClipboard preserves the Mirror's pass-through and adds native writes only for the current view's explicit permission. Its protocol reply is synchronous; the actual native operation is posted to the owning scope.
+// writeClipboard preserves the Mirror's pass-through and adds native writes only for the current view's explicit permission. Its protocol reply is synchronous; the actual native operation is posted to the owning scope. Primary writes go to the primary selection when the platform has one and are not forwarded to Mirrors.
 func (t *Terminal) writeClipboard(text string, primary bool) bool {
-	if primary {
-		return false
-	}
-	for _, m := range t.mirrors {
-		m.clipOut = queueClip(m.clipOut, text)
+	if !primary {
+		for _, m := range t.mirrors {
+			m.clipOut = queueClip(m.clipOut, text)
+		}
 	}
 	h := t.clipboard
-	allowed := h != nil && h.write && !t.closed
+	allowed := h != nil && h.write && !t.closed && (!primary || h.primary)
 	if allowed {
 		t.events.clipboard = append(t.events.clipboard, func() {
 			h.cx.Post(func() {
-				if h.live() && h.cx.CheckAccess(core.AccessRequest{Permission: core.AccessClipboard}) == nil {
-					h.cx.SetClipboard(text)
+				if !h.live() || h.cx.CheckAccess(core.AccessRequest{Permission: core.AccessClipboard}) != nil {
+					return
 				}
+				if primary {
+					if h.cx.Env().PrimarySelection() {
+						h.cx.SetPrimarySelection(text)
+					}
+					return
+				}
+				h.cx.SetClipboard(text)
 			})
 		})
 	}
-	return allowed || len(t.mirrors) > 0
+	return allowed || (!primary && len(t.mirrors) > 0)
 }
 
 // readContents uses NSGo's portable text/PNG clipboard services. Every callback checks ownership before issuing the next read, and copies native data before retaining it as a paste snapshot. No extra clipboard representations are read.
@@ -193,6 +219,21 @@ func (h *clipboardHost) readContents(mimes []string, list bool, done func(*clipb
 			c.data["text/plain"] = []byte(text)
 		}
 		image()
+	})
+}
+
+// pasteSelection is an explicit user paste from the primary selection, with the same paste-event offer as pasteClipboard for text.
+func (h *clipboardHost) pasteSelection() {
+	h.cx.Post(func() {
+		if !h.live() || !h.cx.Env().PrimarySelection() {
+			return
+		}
+		h.cx.ReadPrimarySelection(func(text string) {
+			if !h.live() || text == "" {
+				return
+			}
+			h.offer(&clipboardContents{data: map[string][]byte{"text/plain": []byte(text)}})
+		})
 	})
 }
 
