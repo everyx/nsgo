@@ -29,6 +29,9 @@ func TestSettingsToWatchIncludesColorScheme(t *testing.T) {
 	if slices.Contains(settingsToWatch(false), "gtk-interface-color-scheme") {
 		t.Fatal("pre-4.20 settings watch a color scheme that does not exist")
 	}
+	if !slices.Contains(names, "gtk-enable-primary-paste") {
+		t.Fatal("gtk-enable-primary-paste is not watched")
+	}
 }
 
 var (

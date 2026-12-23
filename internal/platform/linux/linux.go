@@ -1159,7 +1159,7 @@ func (w *window) setupSettings() {
 }
 
 func settingsToWatch(colorScheme bool) []string {
-	names := []string{"gtk-theme-name", "gtk-font-name", "gtk-application-prefer-dark-theme", "gtk-xft-dpi", "gtk-enable-animations", "gtk-decoration-layout"}
+	names := []string{"gtk-theme-name", "gtk-font-name", "gtk-application-prefer-dark-theme", "gtk-xft-dpi", "gtk-enable-animations", "gtk-decoration-layout", "gtk-enable-primary-paste"}
 	if colorScheme {
 		names = append(names, "gtk-interface-color-scheme", "gtk-interface-contrast")
 	}
@@ -1716,7 +1716,7 @@ func (w *window) apply(b *driver.MountBatch) {
 			w.blockNative = it.ID != 0
 			continue
 		case driver.ItemSetClipboard:
-			w.writeClipboardText(it.Value, it.On)
+			w.writeClipboardText(it.Value, it.On, it.Primary)
 			continue
 		case driver.ItemClearClipboard:
 			w.clearClipboard(it.Value)

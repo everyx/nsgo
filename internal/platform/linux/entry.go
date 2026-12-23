@@ -24,8 +24,20 @@ var clipboardWrite struct {
 	content uintptr
 }
 
-// writeClipboardText answers an ItemSetClipboard. A sensitive text goes with x-kde-passwordManagerHint set to secret, which KDE's Klipper and other clipboard managers read as a password manager's and leave out of their history.
-func (w *window) writeClipboardText(text string, sensitive bool) {
+// writeClipboardText answers an ItemSetClipboard. A sensitive text goes with x-kde-passwordManagerHint set to secret, which KDE's Klipper and other clipboard managers read as a password manager's and leave out of their history. With primary set it replaces the primary selection instead.
+func (w *window) writeClipboardText(text string, sensitive, primary bool) {
+	if primary {
+		clip := displayPrimaryClipboard()
+		if clip == 0 {
+			return
+		}
+		if text == "" {
+			gdkClipboardSetContent(clip, 0)
+		} else {
+			gdkClipboardSetText(clip, cstr(text))
+		}
+		return
+	}
 	clip := gdkDisplayGetClipboard(gdkDisplayGetDefault())
 	if clip == 0 {
 		return

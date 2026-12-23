@@ -258,6 +258,7 @@ var (
 	gdkDisplayGetDefault          func() uintptr
 	gdkDisplayGetMonitors         func(uintptr) uintptr
 	gdkDisplayGetClipboard        func(uintptr) uintptr
+	gdkDisplayGetPrimaryClipboard func(uintptr) uintptr
 	gdkClipboardSetText           func(uintptr, *byte)
 	gdkClipboardSetContent        func(uintptr, uintptr) int32
 	gdkContentProviderNewForBytes func(*byte, uintptr) uintptr
@@ -682,6 +683,7 @@ func bind() {
 	purego.RegisterLibFunc(&gdkDisplayGetMonitorAtSurface, gtkLib, "gdk_display_get_monitor_at_surface")
 	purego.RegisterLibFunc(&gdkMonitorGetRefreshRate, gtkLib, "gdk_monitor_get_refresh_rate")
 	purego.RegisterLibFunc(&gdkDisplayGetClipboard, gtkLib, "gdk_display_get_clipboard")
+	purego.RegisterLibFunc(&gdkDisplayGetPrimaryClipboard, gtkLib, "gdk_display_get_primary_clipboard")
 	purego.RegisterLibFunc(&gdkClipboardSetText, gtkLib, "gdk_clipboard_set_text")
 	purego.RegisterLibFunc(&gdkClipboardSetContent, gtkLib, "gdk_clipboard_set_content")
 	purego.RegisterLibFunc(&gdkContentProviderNewForBytes, gtkLib, "gdk_content_provider_new_for_bytes")

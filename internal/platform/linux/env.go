@@ -220,6 +220,11 @@ func (w *window) buildEnvironment(lazy bool) driver.Environment {
 	front, followed := frontmostApp()
 	native := w.nativeWindow()
 	caps := w.windowCapabilities()
+	primaryOK := primarySelectionAvailable()
+	primaryPaste := primaryOK
+	if settings := gtkSettingsGetDefault(); settings != 0 {
+		primaryPaste = primaryOK && settingBool(settings, "gtk-enable-primary-paste")
+	}
 	return driver.Environment{
 		LaunchedAtLogin:         w.opts.LaunchedAtLogin,
 		TreeOrder:               true,
@@ -277,6 +282,8 @@ func (w *window) buildEnvironment(lazy bool) driver.Environment {
 		Camera:             camOK,
 		Gamepads:           true,
 		ClipboardFiles:     true,
+		PrimarySelection:   primaryOK,
+		PrimaryPaste:       primaryPaste,
 		Audio:              soundOK,
 		DiscoverServices:   true,
 		AudioSchedule:      soundOK,

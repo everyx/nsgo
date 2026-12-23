@@ -152,6 +152,20 @@ func asyncCallback(source, result, data uintptr) {
 // clipboard returns the display's clipboard.
 func displayClipboard() uintptr { return gdkDisplayGetClipboard(gdkDisplayGetDefault()) }
 
+// displayPrimaryClipboard returns the display's primary selection clipboard.
+func displayPrimaryClipboard() uintptr {
+	if gdkDisplayGetPrimaryClipboard == nil || gdkDisplayGetDefault == nil {
+		return 0
+	}
+	if display := gdkDisplayGetDefault(); display != 0 {
+		return gdkDisplayGetPrimaryClipboard(display)
+	}
+	return 0
+}
+
+// primarySelectionAvailable reports whether GDK exposes the primary selection.
+func primarySelectionAvailable() bool { return displayPrimaryClipboard() != 0 }
+
 // gTypeString is G_TYPE_STRING: fundamental type 16, shifted.
 const gTypeString = 16 << 2
 
@@ -164,6 +178,9 @@ func (w *window) readClipboard(it *driver.MountItem) {
 		}
 	}
 	clip := displayClipboard()
+	if it.Primary {
+		clip = displayPrimaryClipboard()
+	}
 	if clip == 0 {
 		answer()
 		return
