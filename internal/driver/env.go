@@ -112,9 +112,9 @@ type Environment struct {
 	ClipboardFiles bool
 	// ClipboardWriteResult says an ItemSetClipboard with a nonzero Count is answered by an EventClipboard carrying a ClipboardResult, whose Err says whether the system took the text.
 	ClipboardWriteResult bool
-	// PrimarySelection says SetPrimarySelection and ReadPrimarySelection reach a platform primary selection (Linux GTK on X11 and Wayland, and the test model).
+	// PrimarySelection reports whether SetPrimarySelection and ReadPrimarySelection reach the X11/Wayland primary selection (Linux GTK; false on other targets unless enabled in a test environment).
 	PrimarySelection bool
-	// PrimaryPaste says the system pastes the primary selection on a middle click: Linux GtkSettings' gtk-enable-primary-paste, which GNOME disables by default. False where there is no primary selection.
+	// PrimaryPaste reports whether the desktop's middle-click primary-paste preference is enabled: on Linux it follows GtkSettings' gtk-enable-primary-paste live (disabled by default on GNOME). False where PrimarySelection is false.
 	PrimaryPaste bool
 	// NowPlaying reports ItemNowPlaying support on this platform.
 	NowPlaying bool

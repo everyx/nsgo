@@ -14,46 +14,100 @@ func primaryEnvironment(selection, paste bool) core.Environment {
 	return core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, PrimarySelection: selection, PrimaryPaste: paste}
 }
 
-func TestCopyOnSelectUsesPrimarySelection(t *testing.T) {
-	term, _ := clipboardTerminal(t)
-	term.Feed([]byte("hello world\r\n"))
-	ref := &Ref{}
-	var scope *core.Scope
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		scope = cx
-		return View{Terminal: term, Ref: ref, TestID: "term", Label: "Terminal", AutoFocus: true, CopyOnSelect: true,
-			Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
-	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, true)))
-	app.WaitUntil(5*time.Second, func() bool { return ref.v != nil && ref.v.cols > 0 })
-	app.Post(func() { scope.SetClipboard("regular") })
-	app.Settle()
-	point := mouseAt(app, ref, 1, 0)
-	app.PressAt("id:term-screen", point)
-	app.PressAt("id:term-screen", point)
-	app.Settle()
-	if got := app.PrimarySelection; got != "hello" {
-		t.Fatalf("copy-on-select primary = %q, want hello", got)
-	}
-	if got := app.Clipboard; got != "regular" {
-		t.Fatalf("copy-on-select changed regular clipboard to %q", got)
-	}
+func TestCopyOnSelectModes(t *testing.T) {
+	t.Run("Off", func(t *testing.T) {
+		term, _ := clipboardTerminal(t)
+		term.Feed([]byte("hello world\r\n"))
+		ref := &Ref{}
+		var scope *core.Scope
+		app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+			scope = cx
+			return View{Terminal: term, Ref: ref, TestID: "term", AutoFocus: true,
+				Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+		}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, true)))
+		app.WaitUntil(5*time.Second, func() bool { return ref.v != nil && ref.v.cols > 0 })
+		app.Post(func() { scope.SetClipboard("regular") })
+		app.Settle()
 
-	// With CopyOnSelect off, selecting writes nothing to the primary selection.
-	term2, _ := clipboardTerminal(t)
-	term2.Feed([]byte("hello world\r\n"))
-	ref2 := &Ref{}
-	app2 := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		return View{Terminal: term2, Ref: ref2, TestID: "term", AutoFocus: true,
-			Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
-	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, true)))
-	app2.WaitUntil(5*time.Second, func() bool { return ref2.v != nil && ref2.v.cols > 0 })
-	p2 := mouseAt(app2, ref2, 1, 0)
-	app2.PressAt("id:term-screen", p2)
-	app2.PressAt("id:term-screen", p2)
-	app2.Settle()
-	if got := app2.PrimarySelection; got != "" {
-		t.Fatalf("selection with CopyOnSelect off wrote primary %q", got)
-	}
+		point := mouseAt(app, ref, 1, 0)
+		app.PressAt("id:term-screen", point)
+		app.PressAt("id:term-screen", point)
+		app.Settle()
+		if app.PrimarySelection != "" || app.Clipboard != "regular" {
+			t.Fatalf("CopyOnSelectOff wrote primary=%q clipboard=%q, want empty/regular", app.PrimarySelection, app.Clipboard)
+		}
+		app.Post(ref.SelectAll)
+		app.Settle()
+		if app.PrimarySelection != "" || app.Clipboard != "regular" {
+			t.Fatalf("CopyOnSelectOff SelectAll wrote primary=%q clipboard=%q, want empty/regular", app.PrimarySelection, app.Clipboard)
+		}
+	})
+
+	t.Run("Primary", func(t *testing.T) {
+		term, _ := clipboardTerminal(t)
+		term.Feed([]byte("hello world\r\n"))
+		ref := &Ref{}
+		var scope *core.Scope
+		app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+			scope = cx
+			return View{Terminal: term, Ref: ref, TestID: "term", Label: "Terminal", AutoFocus: true,
+				CopyOnSelect: CopyOnSelectPrimary,
+				Style:        core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+		}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, false)))
+		app.WaitUntil(5*time.Second, func() bool { return ref.v != nil && ref.v.cols > 0 })
+		app.Post(func() { scope.SetClipboard("regular") })
+		app.Settle()
+
+		point := mouseAt(app, ref, 1, 0)
+		app.PressAt("id:term-screen", point)
+		app.PressAt("id:term-screen", point)
+		app.Settle()
+		if got := app.PrimarySelection; got != "hello" {
+			t.Fatalf("CopyOnSelectPrimary primary = %q, want hello", got)
+		}
+		if got := app.Clipboard; got != "regular" {
+			t.Fatalf("CopyOnSelectPrimary changed regular clipboard to %q", got)
+		}
+
+		app.Post(ref.SelectAll)
+		app.Settle()
+		if !strings.Contains(app.PrimarySelection, "hello world") {
+			t.Fatalf("CopyOnSelectPrimary SelectAll primary = %q, want hello world", app.PrimarySelection)
+		}
+		if got := app.Clipboard; got != "regular" {
+			t.Fatalf("CopyOnSelectPrimary SelectAll changed regular clipboard to %q", got)
+		}
+	})
+
+	t.Run("Clipboard", func(t *testing.T) {
+		// CopyOnSelectClipboard works on platforms without primary selection (such as macOS).
+		term, _ := clipboardTerminal(t)
+		term.Feed([]byte("hello world\r\n"))
+		ref := &Ref{}
+		app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+			return View{Terminal: term, Ref: ref, TestID: "term", Label: "Terminal", AutoFocus: true,
+				CopyOnSelect: CopyOnSelectClipboard,
+				Style:        core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+		}, nsgotest.Size(640, 300), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+		app.WaitUntil(5*time.Second, func() bool { return ref.v != nil && ref.v.cols > 0 })
+
+		point := mouseAt(app, ref, 1, 0)
+		app.PressAt("id:term-screen", point)
+		app.PressAt("id:term-screen", point)
+		app.Settle()
+		if got := app.Clipboard; got != "hello" {
+			t.Fatalf("CopyOnSelectClipboard clipboard = %q, want hello", got)
+		}
+		if app.PrimarySelection != "" {
+			t.Fatalf("CopyOnSelectClipboard wrote primary selection %q", app.PrimarySelection)
+		}
+
+		app.Post(ref.SelectAll)
+		app.Settle()
+		if !strings.Contains(app.Clipboard, "hello world") {
+			t.Fatalf("CopyOnSelectClipboard SelectAll clipboard = %q, want hello world", app.Clipboard)
+		}
+	})
 }
 
 func TestPasteFromSelectionActionAndKeybind(t *testing.T) {
@@ -94,25 +148,83 @@ func TestMiddleClickPastesPrimarySelection(t *testing.T) {
 		return View{Terminal: term, TestID: "term", Label: "Terminal",
 			MiddleClickAction: MiddleClickPasteFromSelection,
 			Style:             core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
-	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, true)))
+	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, false)))
 	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("id:term-screen")) == 1 })
 	app.Post(func() {
 		scope.SetClipboard("from-regular")
 		scope.SetPrimarySelection("from-primary")
 	})
 	app.Settle()
+
+	// MiddleClickPasteFromSelection pastes whenever Env.PrimarySelection() is
+	// true, even when the desktop's Env.PrimaryPaste() preference is false.
 	app.MouseDown("id:term-screen", core.MouseButtonMiddle)
 	app.MouseUp("id:term-screen", core.MouseButtonMiddle)
 	app.Settle()
 	actionInput(t, app, term, conn, "from-primary")
 
-	// GNOME's gtk-enable-primary-paste off makes middle click paste nothing.
-	app.SetEnvironment(primaryEnvironment(true, false))
+	// A program capturing the mouse takes middle click before the UI action.
+	term.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
 	app.Settle()
 	app.MouseDown("id:term-screen", core.MouseButtonMiddle)
 	app.MouseUp("id:term-screen", core.MouseButtonMiddle)
 	app.Settle()
+	got := conn.take()
+	if !strings.Contains(got, "\x1b[<1;") || strings.Contains(got, "from-primary") {
+		t.Fatalf("middle click during mouse tracking = %q, want SGR middle-button report without paste", got)
+	}
+
+	// Custom MouseReportingBypass yields middle click back to primary paste.
+	term2, conn2 := clipboardTerminal(t)
+	var scope2 *core.Scope
+	app2 := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		scope2 = cx
+		return View{Terminal: term2, TestID: "term", Label: "Terminal",
+			MiddleClickAction:    MiddleClickPasteFromSelection,
+			MouseReportingBypass: func(e core.MouseButtonEvent) bool { return e.Button == core.MouseButtonMiddle },
+			Style:                core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, false)))
+	app2.WaitUntil(5*time.Second, func() bool { return len(app2.Query("id:term-screen")) == 1 })
+	app2.Post(func() { scope2.SetPrimarySelection("bypassed-primary") })
+	app2.Settle()
+	term2.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
+	app2.Settle()
+	app2.MouseDown("id:term-screen", core.MouseButtonMiddle)
+	app2.MouseUp("id:term-screen", core.MouseButtonMiddle)
+	app2.Settle()
+	actionInput(t, app2, term2, conn2, "bypassed-primary")
+}
+
+func TestMiddleClickAppPolicyWithPrimaryPaste(t *testing.T) {
+	term, conn := clipboardTerminal(t)
+	var scope *core.Scope
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		scope = cx
+		return core.Dynamic(func(cx *core.Scope) core.Node {
+			action := MiddleClickIgnore
+			if cx.Env().PrimaryPaste() {
+				action = MiddleClickPasteFromSelection
+			}
+			return View{Terminal: term, TestID: "term", Label: "Terminal",
+				MiddleClickAction: action,
+				Style:             core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+		})
+	}, nsgotest.Size(640, 300), nsgotest.Environment(primaryEnvironment(true, false)))
+	app.WaitUntil(5*time.Second, func() bool { return len(app.Query("id:term-screen")) == 1 })
+	app.Post(func() { scope.SetPrimarySelection("from-primary") })
+	app.Settle()
+
+	app.MouseDown("id:term-screen", core.MouseButtonMiddle)
+	app.MouseUp("id:term-screen", core.MouseButtonMiddle)
+	app.Settle()
 	actionInput(t, app, term, conn, "")
+
+	app.SetEnvironment(primaryEnvironment(true, true))
+	app.Settle()
+	app.MouseDown("id:term-screen", core.MouseButtonMiddle)
+	app.MouseUp("id:term-screen", core.MouseButtonMiddle)
+	app.Settle()
+	actionInput(t, app, term, conn, "from-primary")
 }
 
 func TestPrimarySelectionUnavailable(t *testing.T) {
@@ -122,7 +234,7 @@ func TestPrimarySelectionUnavailable(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		scope = cx
 		return View{Terminal: term, Ref: ref, TestID: "term", Label: "Terminal", AutoFocus: true,
-			AllowClipboardRead: true, AllowClipboardWrite: true, CopyOnSelect: true,
+			AllowClipboardRead: true, AllowClipboardWrite: true, CopyOnSelect: CopyOnSelectPrimary,
 			MiddleClickAction: MiddleClickPasteFromSelection,
 			Keybinds:          []Keybind{{Key: "shift+insert", Action: PasteFromSelection}},
 			Style:             core.Style{Width: core.Pct(100), Height: core.Pct(100)}}

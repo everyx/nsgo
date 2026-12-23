@@ -9,12 +9,11 @@ import (
 	"github.com/nsgo-dev/nsgo/internal/driver"
 )
 
-// SetPrimarySelection puts text on the primary selection, which the desktop
-// sets to the text selected with the mouse and pastes with the middle button:
-// X11's PRIMARY selection and Wayland's primary selection clipboard. It does
-// not touch the regular clipboard. Where the platform has no primary selection
-// (non-Linux targets), or Access refuses the clipboard, it does nothing.
-// Ownership and AccessClipboard apply as they do to SetClipboard.
+// SetPrimarySelection puts text on the X11/Wayland primary selection (Linux),
+// which holds mouse-selected text separately from the regular clipboard. On
+// platforms without a primary selection (non-Linux targets), or when Access
+// refuses AccessClipboard, it is a no-op. Ownership and AccessClipboard apply
+// as they do to SetClipboard.
 func (cx *Scope) SetPrimarySelection(text string) {
 	t := cx.tree()
 	if t == nil || cx.denied(serviceClipboard, "") || !cx.Env().primarySelection.Get() {
@@ -24,9 +23,10 @@ func (cx *Scope) SetPrimarySelection(text string) {
 	t.changed = true
 }
 
-// ReadPrimarySelection calls done with the primary selection's text, "" when
-// it holds none or the platform has none, or Access refuses the clipboard.
-// Ownership and AccessClipboard apply as they do to ReadClipboard.
+// ReadPrimarySelection calls done with the text on the X11/Wayland primary
+// selection (Linux), or "" when it is empty, the platform has no primary
+// selection (non-Linux targets), or Access refuses AccessClipboard. Ownership
+// and AccessClipboard apply as they do to ReadClipboard.
 func (cx *Scope) ReadPrimarySelection(done func(text string)) {
 	t := cx.tree()
 	if t == nil || cx.denied(serviceClipboard, "") || !cx.Env().primarySelection.Get() {

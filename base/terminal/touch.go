@@ -280,6 +280,9 @@ func (v *view) longPress(e core.PressEvent) {
 	}
 	t.mu.Unlock()
 	v.finishSelectionUpdate(needMain, needOverlay, selChanged, anySel)
+	if anySel {
+		v.copySelectionOnSelect()
+	}
 }
 
 // ensureGesture makes the selection gesture; t.mu is held.

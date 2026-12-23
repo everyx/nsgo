@@ -43,9 +43,17 @@ type View struct {
 	Terminal *Terminal
 	// AllowClipboardRead and AllowClipboardWrite permit program-initiated reads and writes (OSC 52 / Kitty), denied by default. Apps own consent UI. An explicit user paste independently offers only its text/PNG snapshot.
 	AllowClipboardRead, AllowClipboardWrite bool
-	// CopyOnSelect puts each mouse selection on the primary selection, as Ghostty's copy-on-select = primary does, without changing the regular clipboard.
-	CopyOnSelect bool
-	// MiddleClickAction is what a middle click does. MiddleClickIgnore by default; MiddleClickPasteFromSelection pastes the primary selection while the system allows middle-click primary paste (Env.PrimaryPaste).
+	// CopyOnSelect copies each finished selection (mouse selection, long press,
+	// or SelectAll) automatically: CopyOnSelectOff by default,
+	// CopyOnSelectPrimary for the primary selection where Env.PrimarySelection
+	// is true (without touching the regular clipboard), or
+	// CopyOnSelectClipboard for the system clipboard on all platforms.
+	CopyOnSelect CopyOnSelect
+	// MiddleClickAction is what a middle click does. MiddleClickIgnore by
+	// default; MiddleClickPasteFromSelection pastes the primary selection
+	// whenever the platform supports it (Env.PrimarySelection). Apps that want
+	// to honor the desktop preference can check Env.PrimaryPaste() when setting
+	// MiddleClickAction.
 	MiddleClickAction MiddleClickAction
 	// Font is the terminal's font: the platform's fixed-pitch font at 13
 	// points when its family and size are unset. Bold and italic text
@@ -1511,6 +1519,16 @@ func (v *view) scrollPages(pages int) bool {
 	return true
 }
 
+// copySelectionOnSelect copies the current selection according to CopyOnSelect.
+func (v *view) copySelectionOnSelect() {
+	switch v.p.CopyOnSelect {
+	case CopyOnSelectPrimary:
+		v.copyPrimarySelection()
+	case CopyOnSelectClipboard:
+		v.copy()
+	}
+}
+
 // copyPrimarySelection puts the selection on the primary selection.
 func (v *view) copyPrimarySelection() {
 	t := v.t
@@ -1564,9 +1582,7 @@ func (v *view) selectAll() {
 	}
 	t.mu.Unlock()
 	v.finishSelectionUpdate(needMain, needOverlay, selChanged, anySel)
-	if v.p.CopyOnSelect {
-		v.copyPrimarySelection()
-	}
+	v.copySelectionOnSelect()
 }
 
 // cellAt returns the cell under a point of the scroll layer's content, and
@@ -1809,9 +1825,7 @@ func (v *view) pressUp(e core.PressEvent) {
 	}
 	t.mu.Unlock()
 	v.finishSelectionUpdate(needMain, needOverlay, selChanged, anySel)
-	if v.p.CopyOnSelect {
-		v.copyPrimarySelection()
-	}
+	v.copySelectionOnSelect()
 }
 
 func (v *view) openLink(l Link) {

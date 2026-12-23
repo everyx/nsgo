@@ -663,15 +663,15 @@ func regionSafeArea(f Bounds, safe Edges, size Size) Edges {
 // SafeArea returns the insets system UI covers on each edge.
 func (e *Env) SafeArea() Edges { return e.safe.Get() }
 
-// PrimarySelection reports whether the platform has a primary selection that
-// SetPrimarySelection and ReadPrimarySelection use. Linux GTK provides it on
-// X11 and Wayland; everywhere else it is false.
+// PrimarySelection reports whether the platform provides the X11/Wayland
+// primary selection used by SetPrimarySelection and ReadPrimarySelection. It is
+// true on Linux (X11 and Wayland) and false on all other targets.
 func (e *Env) PrimarySelection() bool { return e.primarySelection.Get() }
 
-// PrimaryPaste reports whether the system pastes the primary selection on a
-// middle click. On Linux it follows GtkSettings' gtk-enable-primary-paste,
-// which GNOME disables by default and which NSGo follows live; false where the
-// platform has no primary selection.
+// PrimaryPaste reports whether the desktop's middle-click primary-paste
+// preference is enabled. On Linux it follows GtkSettings'
+// gtk-enable-primary-paste live (which GNOME disables by default); it is false
+// on platforms without a primary selection.
 func (e *Env) PrimaryPaste() bool { return e.primaryPaste.Get() }
 
 // SupportsGPU reports whether this target and device can host a gpu.View

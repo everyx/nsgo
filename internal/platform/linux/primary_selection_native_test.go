@@ -48,6 +48,13 @@ func TestPrimarySelectionAndGtkSetting(t *testing.T) {
 	if got := ask(func(say func(string)) { cx.ReadClipboard(say) }); got != "regular" {
 		t.Fatalf("regular clipboard read = %q, want regular", got)
 	}
+	// On X11, verify writing the regular clipboard leaves the primary selection intact
+	// (an unfocused Wayland test window may have its primary selection cancelled by the compositor).
+	if ask(func(say func(string)) { say(cx.Env().DisplayServer()) }) == "x11" {
+		if got := ask(func(say func(string)) { cx.ReadPrimarySelection(say) }); got != "primary-selection" {
+			t.Fatalf("primary selection after regular clipboard write = %q, want primary-selection", got)
+		}
+	}
 
 	settings := gtkSettingsGetDefault()
 	if settings == 0 {

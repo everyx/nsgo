@@ -1113,8 +1113,6 @@ func start(t testing.TB, view func(cx *core.Scope) core.Node, fn func(app *core.
 	// Idiom, Locale and the other options that set one part keep the rest as it would be without them.
 	if !a.envGiven {
 		env.CanRenderDrawings = canRenderDrawings()
-		env.PrimarySelection = true
-		env.PrimaryPaste = true
 		env.CanStartDrag = true
 		env.HasWebView = true
 		env.HasIsolatedWebDataStore = true

@@ -56,13 +56,32 @@ const (
 	RightClickIgnore
 )
 
-// MiddleClickAction is what the view does on a middle click. A program that captures the mouse takes it before these UI actions.
+// CopyOnSelect chooses where the view copies a finished selection (mouse
+// selection, long press, or SelectAll). CopyOnSelectOff is the zero value.
+type CopyOnSelect uint8
+
+const (
+	// CopyOnSelectOff leaves selections uncopied until an explicit Copy action.
+	CopyOnSelectOff CopyOnSelect = iota
+	// CopyOnSelectPrimary copies selections to the primary selection where the
+	// platform supports it (Env.PrimarySelection), without touching the regular
+	// clipboard.
+	CopyOnSelectPrimary
+	// CopyOnSelectClipboard copies selections to the system clipboard on all
+	// platforms.
+	CopyOnSelectClipboard
+)
+
+// MiddleClickAction is what the view does on a middle click. A program that captures the mouse takes it before these UI actions, unless MouseReportingBypass yields the click.
 type MiddleClickAction uint8
 
 const (
 	// MiddleClickIgnore leaves a middle click to selection and the app.
 	MiddleClickIgnore MiddleClickAction = iota
-	// MiddleClickPasteFromSelection pastes the primary selection on a middle click while the system uses middle-click primary paste (Env.PrimaryPaste) and the platform has a primary selection (Env.PrimarySelection), as GTK's widgets do.
+	// MiddleClickPasteFromSelection pastes the primary selection on a middle
+	// click whenever the platform supports it (Env.PrimarySelection). Apps that
+	// want to follow the desktop preference can gate this option on
+	// Env.PrimaryPaste().
 	MiddleClickPasteFromSelection
 )
 

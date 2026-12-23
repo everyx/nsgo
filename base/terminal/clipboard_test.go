@@ -212,7 +212,7 @@ func TestClipboardProgramsRespectViewAccess(t *testing.T) {
 		scope = cx
 		cx.ProvideAccess(clipboardAccessDenied{})
 		return View{Terminal: term, AllowClipboardRead: true, AllowClipboardWrite: true}
-	}, nsgotest.Size(480, 300))
+	}, nsgotest.Size(480, 300), nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, PrimarySelection: true}))
 	app.Post(func() { scope.SetClipboard("scope-secret") })
 	app.Settle()
 	term.Feed([]byte("\x1b]52;c;cHJvZ3JhbS1jb3B5\x1b\\\x1b]52;c;?\x1b\\"))
@@ -234,7 +234,7 @@ func TestClipboardPlainPasteAndPrimary(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		scope = cx
 		return View{Terminal: term, Ref: ref, AllowClipboardRead: true, AllowClipboardWrite: true}
-	}, nsgotest.Size(480, 300))
+	}, nsgotest.Size(480, 300), nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, PrimarySelection: true}))
 	app.Post(func() { scope.SetClipboard("hello\nworld") })
 	app.Settle()
 	term.Feed([]byte("\x1b[?2004h"))
