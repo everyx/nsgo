@@ -74,6 +74,7 @@ To encode or send named keystrokes programmatically (such as `"ctrl+shift+left"`
 - Programs that ask for the mouse get clicks and drags; Shift bypasses capture by default for selection and secondary-click actions. `MouseReporting` returning false disables mouse capture reactively, and `MouseReportingBypass` customizes which button events yield to the view and enclosing menus while capture is active.
 - `ReadOnly: true` shows the program's output without sending it keys, pastes, the mouse or the focus; selecting, copying, searching and scrolling still work.
 - Right-click opens Copy, Paste, Select All and Clear. `RightClickAction` changes it.
+- On Linux, `CopyOnSelect` puts the selection on the primary selection, `MiddleClickAction: terminal.MiddleClickPasteFromSelection` pastes it on a middle click while the system allows primary paste (`cx.Env().PrimaryPaste()`, GNOME's `gtk-enable-primary-paste`, off by default there), and the `PasteFromSelection` action or `Ref.PasteFromSelection` pastes it explicitly, for example with `Keybinds: []terminal.Keybind{{Key: "shift+insert", Action: terminal.PasteFromSelection}}`. Programs can also read and write it through OSC 52 `loc=primary` when `AllowClipboardRead`/`AllowClipboardWrite` allow it.
 - Programs can show images with the Kitty protocol; `Options.ImageLimit` caps their memory.
 
 ## Links and the clipboard

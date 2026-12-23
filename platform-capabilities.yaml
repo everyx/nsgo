@@ -667,12 +667,13 @@ domains:
         fallback: Env.CanPlayAudio, Env.CanSpeak, and Env.CanRecognizeSpeech are false; unsupported items are ignored cleanly or rejected by core.
 
   files_clipboard_and_drag:
-    summary: Clipboard text/image/item/file transfer, file/directory/photo pickers, save dialogs with preflight, persisted directory grants, file manager actions, Quick Look, camera/code scan, screen color picker, and share sheets.
+    summary: Clipboard text/image/item/file transfer and Linux primary selection, file/directory/photo pickers, save dialogs with preflight, persisted directory grants, file manager actions, Quick Look, camera/code scan, screen color picker, and share sheets.
     contract: >
       Interactive pickers, clipboard reads, and file operations always answer
       their request Count with an EventClipboard, EventPick, or EventFiles
       response (or are rejected upfront by core when Env flags are false) so
-      callbacks never hang indefinitely.
+      callbacks never hang indefinitely. Primary selection reads answer empty
+      where Env.PrimarySelection is false.
     items:
       - ItemSetClipboard
       - ItemReadClipboard
@@ -700,7 +701,7 @@ domains:
     targets:
       macos:
         status: supported
-        notes: Full NSPasteboard (text, images, items, files), NSOpenPanel/NSSavePanel with preflight and security-scoped bookmarks, Quick Look, screen color sampler, Reveal/Trash, Recent files, and NSSharingService.
+        notes: Full NSPasteboard (text, images, items, files), NSOpenPanel/NSSavePanel with preflight and security-scoped bookmarks, Quick Look, screen color sampler, Reveal/Trash, Recent files, and NSSharingService; no primary selection.
       ios:
         status: partial
         notes: Supports UIPasteboard (text/images), PHPicker, document picker, camera capture, code scanner, share sheet, and Quick Look; desktop Reveal/Trash, screen color sampler, and file-copy clipboard are absent.
@@ -719,10 +720,10 @@ domains:
         fallback: Unsupported desktop file items are gated by Env or answer cleanly with unavailable errors.
       windows:
         status: supported
-        notes: Full Win32 clipboard (text, images, items, files), file/folder/save dialogs, Reveal/Trash, Recent files, file drag-and-drop, and share UI; mobile camera/code-scan items are gated off.
+        notes: Full Win32 clipboard (text, images, items, files), file/folder/save dialogs, Reveal/Trash, Recent files, file drag-and-drop, and share UI; mobile camera/code-scan items are gated off, and there is no primary selection.
       linux:
         status: partial
-        notes: Full GTK/XDG Portal file/folder/save dialogs, text/image/file clipboard, Reveal/Trash, and drag-and-drop; multi-representation clipboard snapshots, Quick Look, and mobile camera/scanner are absent (docs/roadmap.md).
+        notes: Full GTK/XDG Portal file/folder/save dialogs, text/image/file clipboard, primary selection text (GDK primary clipboard on X11 and Wayland, with `Env.PrimaryPaste` following GtkSettings `gtk-enable-primary-paste`), Reveal/Trash, and drag-and-drop; multi-representation clipboard snapshots, Quick Look, and mobile camera/scanner are absent (docs/roadmap.md).
         fallback: Env flags gate unsupported items (ClipboardItems, Camera, ScanCode, CanQuickLook) and requests answer cleanly without blocking.
       web:
         status: partial

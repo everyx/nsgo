@@ -71,6 +71,7 @@ cx.WriteClipboardFiles([]string{exported}, func(err error) {
 ```
 
 - On macOS and Windows, `ReadClipboardItems` and `WriteClipboardItems` save and restore every format on the clipboard; `ClipboardChangeCount` detects a new copy.
+- On Linux, `SetPrimarySelection` and `ReadPrimarySelection` read and write the primary selection's text, what text selected with the mouse owns and a middle click pastes, without touching the regular clipboard. Check `cx.Env().PrimarySelection()` before using it; elsewhere they are no-ops or answer `""`. `cx.Env().PrimaryPaste()` follows GtkSettings' `gtk-enable-primary-paste`, which GNOME turns off by default; users can enable it with `gsettings set org.gnome.desktop.interface gtk-enable-primary-paste true`. In tests, read `App.PrimarySelection` and set `core.Environment{PrimarySelection: true, PrimaryPaste: true}` with `nsgotest.Environment`.
 
 ## Opening links and files
 

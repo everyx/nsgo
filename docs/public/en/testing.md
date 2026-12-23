@@ -78,7 +78,7 @@ Each step waits until the app settles and its finite animations end; endless ani
 
 - `nsgotest.NewHTTPTransport` answers HTTP requests in the process, headless and on the web.
 - `nsgotest.AssetReader` replaces the bundled asset reader in headless tests (skips under `-target`), allowing tests to simulate chunked progress for `Scope.ReadAssetWith`.
-- `nsgotest.Storage` starts with saved data; `nsgotest.Environment` sets the platform, appearance, idiom and more; `nsgotest.Locale` and `nsgotest.Idiom` set one thing.
+- `nsgotest.Storage` starts with saved data; `nsgotest.Environment` sets the platform, appearance, idiom and more; `nsgotest.Locale` and `nsgotest.Idiom` set one thing. Headless apps model the primary selection in `App.PrimarySelection` with `core.Environment{PrimarySelection: true, PrimaryPaste: true}`; targets pin both fields.
 - `nsgotest.VerticalBarEdge` sets the initial vertical bar edge. On a target, `app.SetVerticalBarEdge` changes just that edge without replacing other settings; pass `core.VerticalBarUnspecified` to use the platform's edge.
 - `nsgotest.InterfaceOrientation` sets the initial interface orientation. On a target, `app.SetInterfaceOrientation` changes just the orientation without replacing other settings; pass `0` to use the platform's orientation.
 - Headless runs use the phone idiom; pass `nsgotest.Idiom(core.IdiomDesktop)` for desktop layouts.
