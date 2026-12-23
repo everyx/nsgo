@@ -9,6 +9,39 @@ import (
 	"github.com/nsgo-dev/nsgo/internal/driver"
 )
 
+// SetPrimarySelection puts text on the primary selection, which the desktop
+// sets to the text selected with the mouse and pastes with the middle button:
+// X11's PRIMARY selection and Wayland's primary selection clipboard. It does
+// not touch the regular clipboard. Where the platform has no primary selection
+// (non-Linux targets), or Access refuses the clipboard, it does nothing.
+// Ownership and AccessClipboard apply as they do to SetClipboard.
+func (cx *Scope) SetPrimarySelection(text string) {
+	t := cx.tree()
+	if t == nil || cx.denied(serviceClipboard, "") || !cx.Env().primarySelection.Get() {
+		return
+	}
+	t.commands = append(t.commands, driver.MountItem{Kind: driver.ItemSetClipboard, Value: text, Primary: true})
+	t.changed = true
+}
+
+// ReadPrimarySelection calls done with the primary selection's text, "" when
+// it holds none or the platform has none, or Access refuses the clipboard.
+// Ownership and AccessClipboard apply as they do to ReadClipboard.
+func (cx *Scope) ReadPrimarySelection(done func(text string)) {
+	t := cx.tree()
+	if t == nil || cx.denied(serviceClipboard, "") || !cx.Env().primarySelection.Get() {
+		if done != nil {
+			done("")
+		}
+		return
+	}
+	t.request(cx, driver.MountItem{Kind: driver.ItemReadClipboard, Clipboard: driver.ClipboardReadText, Primary: true}, func(ev driver.Event) {
+		if done != nil {
+			done(ev.Text)
+		}
+	})
+}
+
 // ReadClipboardItems calls done with a snapshot of the clipboard's native
 // format names and bytes. The combined bytes are limited to 48 MiB.
 // A platform without representation access reports CodeUnavailable.

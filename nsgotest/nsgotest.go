@@ -132,7 +132,7 @@ func UpdaterOrigin(origin core.UpdaterOrigin) Option {
 	}
 }
 
-// Environment starts the app in env from its first frame. Under `nsgo test -target` it pins appearance, dynamic colors, reduced motion, increased contrast, captions, mono audio, differentiate without color, dim flashing lights, switch control, camera, code scanner, camera preview, timed haptic and hardware keyboard support, thermal state, low-power mode, battery, the login launch reason and frontmost app and its availability, even to zero values. It also pins locale, text size, device name and model, vertical bar edge, network, displays (with DisplayID) and cameras when set. Other fields, such as the OS, idiom, safe area and header heights, stay the platform's.
+// Environment starts the app in env from its first frame. Under `nsgo test -target` it pins appearance, dynamic colors, reduced motion, increased contrast, captions, mono audio, differentiate without color, dim flashing lights, switch control, camera, code scanner, camera preview, timed haptic and hardware keyboard support, primary selection and primary paste, thermal state, low-power mode, battery, the login launch reason and frontmost app and its availability, even to zero values. It also pins locale, text size, device name and model, vertical bar edge, network, displays (with DisplayID) and cameras when set. Other fields, such as the OS, idiom, safe area and header heights, stay the platform's.
 func Environment(env driver.Environment) Option {
 	env.AudioPlaybackControls = env.Audio
 	return func(a *App) { a.env, a.envGiven = &env, true }
@@ -337,12 +337,13 @@ type App struct {
 	pipSupported, pipPossible bool
 	// report takes what the app reports failing (Errors).
 	report func(error)
-	// Clipboard is the clipboard's text, ClipboardImage its image as the
+	// Clipboard is the clipboard's text, PrimarySelection the primary selection's, ClipboardImage its image as the
 	// app last set it or reads it (a read of what is no PNG fails), and ClipboardFiles the file: URLs it
 	// holds; Announced what screen readers were asked to say.
-	Clipboard      string
-	ClipboardImage []byte
-	ClipboardFiles []string
+	Clipboard        string
+	PrimarySelection string
+	ClipboardImage   []byte
+	ClipboardFiles   []string
 	// ClipboardItems and ClipboardChangeCount track representation writes and the changes made to the test's clipboard.
 	ClipboardItems       []core.ClipboardItem
 	ClipboardChangeCount int64
@@ -1112,6 +1113,8 @@ func start(t testing.TB, view func(cx *core.Scope) core.Node, fn func(app *core.
 	// Idiom, Locale and the other options that set one part keep the rest as it would be without them.
 	if !a.envGiven {
 		env.CanRenderDrawings = canRenderDrawings()
+		env.PrimarySelection = true
+		env.PrimaryPaste = true
 		env.CanStartDrag = true
 		env.HasWebView = true
 		env.HasIsolatedWebDataStore = true

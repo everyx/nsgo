@@ -689,22 +689,26 @@ func ContractDeterministicFallbacks(t *testing.T, opts ...Option) {
 	t.Helper()
 
 	var (
-		scope        *core.Scope
-		envSnap      *core.Env
-		diskDone     atomic.Bool
-		diskErr      error
-		renderDone   atomic.Bool
-		renderErr    error
-		webErrs      []error
-		evalDone     atomic.Bool
-		evalErr      error
-		webRef       core.Ref
-		hasWebView   bool
-		supportsGPU  bool
-		canRender    bool
-		canSignApple bool
-		appleDone    atomic.Bool
-		appleErr     error
+		scope            *core.Scope
+		envSnap          *core.Env
+		diskDone         atomic.Bool
+		diskErr          error
+		renderDone       atomic.Bool
+		renderErr        error
+		webErrs          []error
+		evalDone         atomic.Bool
+		evalErr          error
+		webRef           core.Ref
+		hasWebView       bool
+		supportsGPU      bool
+		canRender        bool
+		canSignApple     bool
+		primarySelection bool
+		primaryPaste     bool
+		primaryText      string
+		primaryDone      atomic.Bool
+		appleDone        atomic.Bool
+		appleErr         error
 	)
 
 	startOpts := contractOpts(opts, Size(320, 320))
@@ -730,6 +734,8 @@ func ContractDeterministicFallbacks(t *testing.T, opts ...Option) {
 		supportsGPU = envSnap.SupportsGPU()
 		canRender = envSnap.CanRenderDrawings()
 		canSignApple = envSnap.CanSignInWithApple()
+		primarySelection = envSnap.PrimarySelection()
+		primaryPaste = envSnap.PrimaryPaste()
 
 		// Probe additional capability getters to ensure none panic on any target.
 		_ = envSnap.CanPlayAudio()
@@ -758,6 +764,25 @@ func ContractDeterministicFallbacks(t *testing.T, opts ...Option) {
 
 	if !app.Exists("id:fallback-marker") {
 		t.Fatal("fallback contract view did not mount")
+	}
+
+	if primaryPaste && !primarySelection {
+		t.Fatal("Env.PrimaryPaste is true where Env.PrimarySelection is false")
+	}
+
+	// Primary selection reads complete deterministically, empty where unsupported.
+	app.Post(func() {
+		scope.ReadPrimarySelection(func(text string) {
+			primaryText = text
+			primaryDone.Store(true)
+		})
+	})
+	app.WaitUntil(2*time.Second, primaryDone.Load)
+	if !primaryDone.Load() {
+		t.Fatal("ReadPrimarySelection did not complete")
+	}
+	if !primarySelection && primaryText != "" {
+		t.Fatalf("unsupported primary selection read %q, want empty", primaryText)
 	}
 
 	// DiskSpace must always complete deterministically (ErrDiskSpaceUnavailable when unconfigured headless).

@@ -297,3 +297,24 @@ func TestClipboardWriteIsReportedWritten(t *testing.T) {
 		t.Fatalf("clipboard %q, heard %v, want the text written", app.Clipboard, heard)
 	}
 }
+
+func TestPrimarySelectionRoundTrip(t *testing.T) {
+	var scope *core.Scope
+	got := ""
+	app := Start(t, func(cx *core.Scope) core.Node {
+		scope = cx
+		return core.View{}
+	})
+	app.Post(func() {
+		scope.SetClipboard("regular")
+		scope.SetPrimarySelection("selected")
+		scope.ReadPrimarySelection(func(text string) { got = text })
+	})
+	app.Settle()
+	if got != "selected" || app.PrimarySelection != "selected" || app.Clipboard != "regular" {
+		t.Fatalf("primary %q/%q, regular %q; want selected/selected, regular", got, app.PrimarySelection, app.Clipboard)
+	}
+	if app.ClipboardChangeCount != 1 {
+		t.Fatalf("primary write changed clipboard count to %d, want 1", app.ClipboardChangeCount)
+	}
+}

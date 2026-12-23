@@ -132,10 +132,9 @@ const (
 	// ItemCanvas replaces a canvas's drawing (Drawing), in the view's
 	// coordinates.
 	ItemCanvas
-	// ItemSetClipboard puts Value on the clipboard. On marks it sensitive, a secret the platform keeps out of clipboard history, managers, other devices and its own previews where it can; Time, when positive, is how long until it expires, which platforms with a native expiration (iOS) set as well, while core sends ItemClearClipboard after it on every platform. When Count is nonzero, which core sends only where Environment.ClipboardWriteResult, EventClipboard reports the outcome.
+	// ItemSetClipboard puts Value on the clipboard, or on the primary selection when Primary is set. On marks it sensitive, a secret the platform keeps out of clipboard history, managers, other devices and its own previews where it can; Time, when positive, is how long until it expires, which platforms with a native expiration (iOS) set as well, while core sends ItemClearClipboard after it on every platform. When Count is nonzero, which core sends only where Environment.ClipboardWriteResult, EventClipboard reports the outcome. Primary is sent only where Environment.PrimarySelection is set.
 	ItemSetClipboard
-	// ItemReadClipboard asks for what Clipboard names; the platform
-	// answers with EventClipboard carrying Count.
+	// ItemReadClipboard asks for what Clipboard names, from the primary selection when Primary is set; the platform answers with EventClipboard carrying Count. Primary is sent only where Environment.PrimarySelection is set.
 	ItemReadClipboard
 	// ItemAnnounce has the screen reader say Value.
 	ItemAnnounce
@@ -715,6 +714,7 @@ type MountItem struct {
 	HeldKeys         bool          // ItemKeymap
 	HeldMouseButtons bool          // ItemKeymap
 	On               bool          // ItemDock, ItemSetLaunchAtLogin, ItemCheckForUpdates, ItemOpenDirectory, ItemReleaseDirectory
+	Primary          bool          // ItemSetClipboard, ItemReadClipboard
 }
 
 func (m MountItem) Head() *PageHead               { v, _ := m.Payload.(*PageHead); return v }

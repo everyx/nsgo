@@ -25,7 +25,7 @@ type systemClipboard struct {
 func (t *tree) takeClipboard(it *driver.MountItem) {
 	before := t.clipboard.ChangeCount
 	ev, answer, _ := t.clipboard.Take(it)
-	if t.clipboard.ChangeCount != before && t.system.write != nil {
+	if !it.Primary && t.clipboard.ChangeCount != before && t.system.write != nil {
 		switch it.Kind {
 		case driver.ItemSetClipboard, driver.ItemClearClipboard:
 			t.system.write(t.clipboard.Text)
@@ -34,7 +34,7 @@ func (t *tree) takeClipboard(it *driver.MountItem) {
 	if !answer {
 		return
 	}
-	if it.Kind == driver.ItemReadClipboard && (it.Clipboard == driver.ClipboardReadText || it.Clipboard == driver.ClipboardReadHasText) {
+	if !it.Primary && it.Kind == driver.ItemReadClipboard && (it.Clipboard == driver.ClipboardReadText || it.Clipboard == driver.ClipboardReadHasText) {
 		item := *it
 		if t.readSystem(func() {
 			ev, _, _ := t.clipboard.Take(&item)

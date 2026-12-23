@@ -112,6 +112,10 @@ type Environment struct {
 	ClipboardFiles bool
 	// ClipboardWriteResult says an ItemSetClipboard with a nonzero Count is answered by an EventClipboard carrying a ClipboardResult, whose Err says whether the system took the text.
 	ClipboardWriteResult bool
+	// PrimarySelection says SetPrimarySelection and ReadPrimarySelection reach a platform primary selection (Linux GTK on X11 and Wayland, and the test model).
+	PrimarySelection bool
+	// PrimaryPaste says the system pastes the primary selection on a middle click: Linux GtkSettings' gtk-enable-primary-paste, which GNOME disables by default. False where there is no primary selection.
+	PrimaryPaste bool
 	// NowPlaying reports ItemNowPlaying support on this platform.
 	NowPlaying bool
 	// Camera says ItemTakePhoto shows a camera here.
@@ -574,6 +578,8 @@ func (e Environment) Equal(other Environment) bool {
 		e.ClipboardItems == other.ClipboardItems &&
 		e.ClipboardFiles == other.ClipboardFiles &&
 		e.ClipboardWriteResult == other.ClipboardWriteResult &&
+		e.PrimarySelection == other.PrimarySelection &&
+		e.PrimaryPaste == other.PrimaryPaste &&
 		e.NowPlaying == other.NowPlaying &&
 		e.Camera == other.Camera &&
 		e.ScanCode == other.ScanCode &&

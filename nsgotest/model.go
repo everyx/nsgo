@@ -2218,12 +2218,12 @@ func (a *App) postTo(tree *core.Tree, ev driver.Event) {
 // applyClipboard applies a request to the test's own clipboard.
 func (a *App) applyClipboard(it *driver.MountItem) {
 	c := driver.MemoryClipboard{
-		Text: a.Clipboard, Image: a.ClipboardImage, Files: a.ClipboardFiles,
+		Text: a.Clipboard, PrimaryText: a.PrimarySelection, Image: a.ClipboardImage, Files: a.ClipboardFiles,
 		Items: a.ClipboardItems, ChangeCount: a.ClipboardChangeCount, Sensitive: a.ClipboardSensitive,
 		Written: a.clipboardWritten,
 	}
 	ev, answer, _ := c.Take(it)
-	a.Clipboard, a.ClipboardImage, a.ClipboardFiles = c.Text, c.Image, c.Files
+	a.Clipboard, a.PrimarySelection, a.ClipboardImage, a.ClipboardFiles = c.Text, c.PrimaryText, c.Image, c.Files
 	a.ClipboardItems, a.ClipboardChangeCount, a.ClipboardSensitive = c.Items, c.ChangeCount, c.Sensitive
 	a.clipboardWritten = c.Written
 	if answer {

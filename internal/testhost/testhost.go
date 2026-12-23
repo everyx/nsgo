@@ -415,6 +415,7 @@ func Pin(env driver.Environment, p EnvironmentPin) driver.Environment {
 		env.ThermalState, env.LowPowerMode = pin.ThermalState, pin.LowPowerMode
 		env.Battery = pin.Battery
 		env.HapticPatterns = pin.HapticPatterns
+		env.PrimarySelection, env.PrimaryPaste = pin.PrimarySelection, pin.PrimaryPaste
 		env.HardwareKeyboard = pin.HardwareKeyboard
 		env.LaunchedAtLogin, env.FrontmostApp, env.CanReadFrontmostApp = pin.LaunchedAtLogin, pin.FrontmostApp, pin.CanReadFrontmostApp
 		if pin.Network != nil {

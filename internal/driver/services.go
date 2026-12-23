@@ -1020,6 +1020,7 @@ type StorageBackendWithErrors interface {
 // is never touched.
 type MemoryClipboard struct {
 	Text        string
+	PrimaryText string
 	Image       []byte // PNG
 	Files       []string
 	Items       []ClipboardItem
@@ -1036,6 +1037,13 @@ type MemoryClipboard struct {
 func (c *MemoryClipboard) Take(it *MountItem) (ev Event, answer, taken bool) {
 	switch it.Kind {
 	case ItemSetClipboard:
+		if it.Primary {
+			c.PrimaryText = it.Value
+			if it.Count != 0 {
+				return Event{Kind: EventClipboard, Count: it.Count, Data: ClipboardResult{}}, true, true
+			}
+			break
+		}
 		c.Text, c.Image, c.Files = it.Value, nil, nil
 		c.Items = []ClipboardItem{{Representations: []ClipboardRepresentation{{Type: "public.utf8-plain-text", Data: []byte(it.Value)}}}}
 		c.Sensitive = it.On
@@ -1073,6 +1081,15 @@ func (c *MemoryClipboard) Take(it *MountItem) (ev Event, answer, taken bool) {
 		}
 	case ItemReadClipboard:
 		ev = Event{Kind: EventClipboard, Count: it.Count}
+		if it.Primary {
+			switch it.Clipboard {
+			case ClipboardReadText:
+				ev.Text = c.PrimaryText
+			case ClipboardReadHasText:
+				ev.Finished = c.PrimaryText != ""
+			}
+			return ev, true, true
+		}
 		switch it.Clipboard {
 		case ClipboardReadText:
 			ev.Text = c.Text

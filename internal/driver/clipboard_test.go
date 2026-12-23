@@ -43,3 +43,33 @@ func TestTraceHidesSecretClipboardText(t *testing.T) {
 		t.Errorf("trace of a plain write %q lacks its text", line)
 	}
 }
+
+func TestMemoryClipboardPrimarySelection(t *testing.T) {
+	var c MemoryClipboard
+	c.Take(&MountItem{Kind: ItemSetClipboard, Value: "regular"})
+	c.Take(&MountItem{Kind: ItemSetClipboard, Value: "selection", Primary: true})
+	if c.Text != "regular" || c.PrimaryText != "selection" || c.ChangeCount != 1 {
+		t.Fatalf("primary write changed regular clipboard: %+v", c)
+	}
+	ev, answer, _ := c.Take(&MountItem{Kind: ItemReadClipboard, Clipboard: ClipboardReadText, Primary: true})
+	if !answer || ev.Text != "selection" {
+		t.Fatalf("primary read = %+v, answered %v", ev, answer)
+	}
+	ev, answer, _ = c.Take(&MountItem{Kind: ItemReadClipboard, Clipboard: ClipboardReadHasText, Primary: true})
+	if !answer || !ev.Finished {
+		t.Fatalf("primary has-text = %+v, answered %v", ev, answer)
+	}
+	ev, answer, _ = c.Take(&MountItem{Kind: ItemReadClipboard, Clipboard: ClipboardReadText})
+	if !answer || ev.Text != "regular" {
+		t.Fatalf("regular read after primary write = %+v, answered %v", ev, answer)
+	}
+	c.Take(&MountItem{Kind: ItemSetClipboard, Value: ""})
+	if c.Text != "" || c.PrimaryText != "selection" {
+		t.Fatalf("clearing regular clipboard changed primary: %+v", c)
+	}
+	c.Take(&MountItem{Kind: ItemSetClipboard, Value: "regular"})
+	c.Take(&MountItem{Kind: ItemSetClipboard, Value: "", Primary: true})
+	if c.PrimaryText != "" || c.Text != "regular" {
+		t.Fatalf("clearing primary selection changed regular clipboard: %+v", c)
+	}
+}

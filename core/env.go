@@ -43,6 +43,8 @@ type Env struct {
 	clipboardItems                                 *Signal[bool]
 	clipboardFiles                                 *Signal[bool]
 	clipboardWriteResult                           *Signal[bool]
+	primarySelection                               *Signal[bool]
+	primaryPaste                                   *Signal[bool]
 	nowPlaying                                     *Signal[bool]
 	camera                                         *Signal[bool]
 	scanCode                                       *Signal[bool]
@@ -194,6 +196,8 @@ func newEnv(cx *Scope, app *Env) *Env {
 		clipboardItems:            f(),
 		clipboardFiles:            f(),
 		clipboardWriteResult:      f(),
+		primarySelection:          f(),
+		primaryPaste:              f(),
 		audio:                     f(),
 		audioSchedule:             f(),
 		hapticPatterns:            f(),
@@ -392,6 +396,8 @@ func (e *Env) set(v Environment) {
 	e.clipboardItems.Set(v.ClipboardItems)
 	e.clipboardFiles.Set(v.ClipboardFiles)
 	e.clipboardWriteResult.Set(v.ClipboardWriteResult)
+	e.primarySelection.Set(v.PrimarySelection)
+	e.primaryPaste.Set(v.PrimaryPaste)
 	e.gamepads.Set(v.Gamepads)
 	e.canSendInput.Set(v.CanSendInput)
 	e.webInputFeatures.Set(v.WebInputFeatures)
@@ -656,6 +662,17 @@ func regionSafeArea(f Bounds, safe Edges, size Size) Edges {
 
 // SafeArea returns the insets system UI covers on each edge.
 func (e *Env) SafeArea() Edges { return e.safe.Get() }
+
+// PrimarySelection reports whether the platform has a primary selection that
+// SetPrimarySelection and ReadPrimarySelection use. Linux GTK provides it on
+// X11 and Wayland; everywhere else it is false.
+func (e *Env) PrimarySelection() bool { return e.primarySelection.Get() }
+
+// PrimaryPaste reports whether the system pastes the primary selection on a
+// middle click. On Linux it follows GtkSettings' gtk-enable-primary-paste,
+// which GNOME disables by default and which NSGo follows live; false where the
+// platform has no primary selection.
+func (e *Env) PrimaryPaste() bool { return e.primaryPaste.Get() }
 
 // SupportsGPU reports whether this target and device can host a gpu.View
 // (docs/architecture/gpu.md).

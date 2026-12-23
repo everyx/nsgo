@@ -1586,3 +1586,39 @@ func TestRestartWith(t *testing.T) {
 		t.Fatalf("RestartWith dropping all args started again with %q, want empty", started)
 	}
 }
+
+func TestPrimarySelection(t *testing.T) {
+	var cx *Scope
+	h := newHost(t, Size{Width: 100, Height: 100}, func(c *Scope) Node { cx = c; return View{} })
+	h.commit()
+
+	got := "unset"
+	cx.ReadPrimarySelection(func(s string) { got = s })
+	if got != "" {
+		t.Fatalf("unsupported primary selection read = %q, want empty", got)
+	}
+	cx.SetPrimarySelection("ignored")
+	if it := command(h.commit(), driver.ItemSetClipboard); it != nil {
+		t.Fatalf("primary selection reached a platform without one: %+v", it)
+	}
+
+	h.tree.SetEnvironment(Environment{PrimarySelection: true})
+	cx.SetPrimarySelection("primary")
+	b := h.commit()
+	set := command(b, driver.ItemSetClipboard)
+	if set == nil || set.Value != "primary" || !set.Primary || set.Count != 0 {
+		t.Fatalf("primary selection write = %+v", set)
+	}
+	got = "unset"
+	cx.ReadPrimarySelection(func(s string) { got = s })
+	b = h.commit()
+	read := command(b, driver.ItemReadClipboard)
+	if read == nil || !read.Primary || read.Clipboard != driver.ClipboardReadText || read.Count == 0 {
+		t.Fatalf("primary selection read = %+v", read)
+	}
+	h.tree.Dispatch(driver.Event{Kind: driver.EventClipboard, Count: read.Count, Text: "primary"})
+	if got != "primary" {
+		t.Fatalf("primary selection text = %q, want primary", got)
+	}
+
+}

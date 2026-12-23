@@ -53,6 +53,8 @@ var gated = map[string]service{
 	"PrefetchImage":                 serviceImage,
 	"KeepImage":                     serviceImage,
 	"SetClipboard":                  serviceClipboard,
+	"SetPrimarySelection":           serviceClipboard,
+	"ReadPrimarySelection":          serviceClipboard,
 	"SetClipboardImage":             serviceClipboard,
 	"ReadClipboard":                 serviceClipboard,
 	"HasClipboardText":              serviceClipboard,
