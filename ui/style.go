@@ -58,6 +58,15 @@ func ReduceMotion(cx *core.Scope) bool { return core.Untracked(cx, cx.Env().Redu
 var quick = core.Transition{Duration: 120 * time.Millisecond, Easing: core.EaseOut,
 	Properties: core.TransitionBackground | core.TransitionBorder}
 
+// stateMotion is quick, or none under reduced motion. Read it in a
+// StyleFunc so a runtime change of ReduceMotion follows in place.
+func stateMotion(cx *core.Scope) core.Transition {
+	if cx.Env().ReduceMotion() {
+		return core.Transition{}
+	}
+	return quick
+}
+
 // The motion of popups, as macOS's: a menu or a dropdown (Menu,
 // ContextMenu, Select, Combobox, DatePicker) shows at once and fades out,
 // a Popover grows in from slightly smaller, and a Tooltip fades. Under

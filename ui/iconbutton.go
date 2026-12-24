@@ -65,7 +65,7 @@ func (b IconButton) Render(cx *core.Scope) core.Node {
 	style := core.Style{Width: core.Pt(size), Height: core.Pt(size), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		CornerRadius: 8, Disabled: Dimmed(), FocusVisible: FocusRing(-2),
 		Selected: &core.Style{Background: Alpha(core.ColorText, 0.1)}}
-	var styleFunc func() core.Style
+	styleFunc := func() core.Style { return core.Style{Transition: stateMotion(cx)} }
 	if b.Selected == nil {
 		style.Hover = &core.Style{Background: Alpha(core.ColorText, 0.08)}
 		style.Active = &core.Style{Background: Alpha(core.ColorText, 0.14)}
@@ -76,7 +76,7 @@ func (b IconButton) Render(cx *core.Scope) core.Node {
 			if b.Selected() {
 				hover, press = 0.14, 0.18
 			}
-			return core.Style{Hover: &core.Style{Background: Alpha(core.ColorText, hover)}, Active: &core.Style{Background: Alpha(core.ColorText, press)}}
+			return core.Style{Transition: stateMotion(cx), Hover: &core.Style{Background: Alpha(core.ColorText, hover)}, Active: &core.Style{Background: Alpha(core.ColorText, press)}}
 		}
 	}
 	icon := core.Icon{
@@ -102,7 +102,7 @@ func (b IconButton) circle(cx *core.Scope) core.Node {
 	primary := b.Variant == IconButtonPrimary
 	filled := b.Variant == IconButtonFilled
 	faceStyle := core.Style{Width: core.Pt(size), Height: core.Pt(size), CornerRadius: size / 2, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
-	var faceStyleFunc func() core.Style
+	faceStyleFunc := func() core.Style { return core.Style{Transition: stateMotion(cx)} }
 	switch {
 	case primary:
 		faceStyle.Background = core.ColorAccent
@@ -111,7 +111,7 @@ func (b IconButton) circle(cx *core.Scope) core.Node {
 		if b.Fill != nil {
 			faceStyleFunc = func() core.Style {
 				base := b.Fill()
-				return core.Style{Background: base,
+				return core.Style{Transition: stateMotion(cx), Background: base,
 					GroupStyle: &core.GroupStyle{Hover: &core.Style{Background: Mix(base, core.ColorText, 0.08)}, Active: &core.Style{Background: Mix(base, core.ColorText, 0.14)}}}
 			}
 		} else {
@@ -121,7 +121,11 @@ func (b IconButton) circle(cx *core.Scope) core.Node {
 	default:
 		faceStyle.Background, faceStyle.BorderWidth, faceStyle.BorderColor = ColorRaised, 1, core.ColorBorder
 		faceStyle.GroupStyle = &core.GroupStyle{Hover: &core.Style{Background: core.ColorSurfaceHover}, Active: &core.Style{Background: core.ColorSurfacePressed}}
-		faceStyleFunc = func() core.Style { return FinOf(cx).Raised().Style() }
+		faceStyleFunc = func() core.Style {
+			s := FinOf(cx).Raised().Style()
+			s.Transition = stateMotion(cx)
+			return s
+		}
 	}
 	icon := core.Icon{
 		SVGFunc: b.Icon,

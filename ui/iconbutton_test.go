@@ -8,6 +8,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 // TestIconButtonActivation presses every variant with and without OnPress, by pointer and by keyboard, and keeps a face's press from opening its menu.
@@ -276,5 +277,58 @@ func TestIconButtonTooltipShowsPlatformShortcutAndHidesOnTouch(t *testing.T) {
 		if app.Exists("text:⌘=") || app.Exists("text:Ctrl+=") {
 			t.Fatal("touch tooltip showed a keyboard shortcut")
 		}
+	})
+}
+
+// TestIconButtonStateTransitions gives every IconButton variant the shared
+// quick state transition for its fill and edge, and none under ReduceMotion,
+// including when the setting changes while mounted.
+func TestIconButtonStateTransitions(t *testing.T) {
+	headless(t)
+	quickState := core.Transition{Duration: 120 * time.Millisecond, Easing: core.EaseOut,
+		Properties: core.TransitionBackground | core.TransitionBorder}
+	build := func(t *testing.T, e core.Environment) *nsgotest.App {
+		app, _ := start(t, e, func(cx *core.Scope) core.Node {
+			return core.View{Style: core.Style{AlignItems: core.AlignStart}, Children: []core.Node{
+				IconButton{Icon: lucide.Plus, TestID: "ghost", OnPress: func() {}},
+				IconButton{Icon: lucide.Bold, TestID: "selected", Selected: func() bool { return true }, OnPress: func() {}},
+				IconButton{Icon: lucide.Play, TestID: "primary", Variant: IconButtonPrimary, OnPress: func() {}},
+				IconButton{Icon: lucide.Bell, TestID: "raised", Variant: IconButtonRaised, OnPress: func() {}},
+				IconButton{Icon: lucide.Trash, TestID: "filled", Variant: IconButtonFilled, OnPress: func() {}},
+				IconButton{Icon: lucide.Star, TestID: "custom", Variant: IconButtonFilled, OnPress: func() {},
+					Fill: func() core.Color { return core.RGB(0x123456) }},
+			}}
+		})
+		return app
+	}
+	check := func(t *testing.T, app *nsgotest.App, want core.Transition) {
+		t.Helper()
+		for _, id := range []string{"ghost", "selected"} {
+			if got := app.Find(id).Style.Transition; got != want {
+				t.Errorf("%s transition = %+v, want %+v", id, got, want)
+			}
+		}
+		for _, id := range []string{"primary", "raised", "filled", "custom"} {
+			if got := app.Find(id).Children[0].Style.Transition; got != want {
+				t.Errorf("%s face transition = %+v, want %+v", id, got, want)
+			}
+		}
+	}
+	t.Run("normal", func(t *testing.T) {
+		app := build(t, desktopEnv)
+		check(t, app, quickState)
+		reduced := desktopEnv
+		reduced.ReduceMotion = true
+		app.SetEnvironment(reduced)
+		app.Settle()
+		check(t, app, core.Transition{})
+		app.SetEnvironment(desktopEnv)
+		app.Settle()
+		check(t, app, quickState)
+	})
+	t.Run("reduced-at-mount", func(t *testing.T) {
+		reduced := desktopEnv
+		reduced.ReduceMotion = true
+		check(t, build(t, reduced), core.Transition{})
 	})
 }
