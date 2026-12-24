@@ -342,8 +342,9 @@ func Hovered() *core.Style {
 	return &core.Style{Background: core.ColorText.Faded(0.05)}
 }
 
-// FocusRing is the keyboard focus, for a FocusVisible style: a 2-point ring of info inside the
-// view's edge (offset 2 puts it outside, around a filled button).
+// FocusRing is the keyboard focus, for a FocusVisible style: a 2-point ring of the
+// accent-derived focus color inside the view's edge (offset 2 puts it outside,
+// around a filled button).
 func FocusRing(offset core.Points) *core.Style {
-	return &core.Style{OutlineWidth: 2, OutlineColor: ColorInfo, OutlineOffset: offset}
+	return &core.Style{OutlineWidth: 2, OutlineColor: core.ColorFocus, OutlineOffset: offset}
 }

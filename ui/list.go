@@ -55,7 +55,7 @@ func rowLook(interactive bool) core.Style {
 	s := core.Style{Color: core.ColorText}
 	if interactive {
 		s.Selected = &core.Style{Background: Alpha(core.ColorText, 0.1)}
-		s.Focus = &core.Style{OutlineWidth: 2, OutlineColor: ColorInfo, OutlineOffset: -2}
+		s.Focus = &core.Style{OutlineWidth: 2, OutlineColor: core.ColorFocus, OutlineOffset: -2}
 	}
 	return s
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 // showcase is a component of each kind the gallery shares, popups
@@ -279,7 +280,6 @@ func TestDeferredAlphaMixOverAndStaticHelpers(t *testing.T) {
 	check := func(mode string) {
 		t.Helper()
 		p := scope.Palette()
-		colors := ColorsOf(scope)
 		if got, want := app.Find("alpha").Style.Background, Alpha(p.Border, 0.5); got != want {
 			t.Errorf("%s Alpha(ColorBorder, 0.5) = %#x, want %#x", mode, got, want)
 		}
@@ -298,7 +298,7 @@ func TestDeferredAlphaMixOverAndStaticHelpers(t *testing.T) {
 		if got, want := app.Find("hovered").Style.Background, p.Text.Faded(0.05); got != want {
 			t.Errorf("%s Hovered() = %#x, want %#x", mode, got, want)
 		}
-		if got, want := app.Find("focus").Style.Outline.Color, colors.Info(); got != want {
+		if got, want := app.Find("focus").Style.Outline.Color, scope.Palette().Focus; got != want {
 			t.Errorf("%s FocusRing(2) outline = %#x, want %#x", mode, got, want)
 		}
 		if got, want := scope.ResolveColor(core.ColorAccent.Faded(0.5)), p.Accent.Faded(0.5); got != want {
@@ -312,4 +312,42 @@ func TestDeferredAlphaMixOverAndStaticHelpers(t *testing.T) {
 	app.SetEnvironment(dark)
 	app.FastForward(time.Second)
 	check("dark")
+}
+
+// TestFocusRingFollowsSystemAccent checks that ui.FocusRing resolves the
+// accent-derived Focus role and follows system accent changes in place.
+func TestFocusRingFollowsSystemAccent(t *testing.T) {
+	headless(t)
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	orange := core.RGB(0xff8800)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
+			Button{Text: "Button", TestID: "btn", OnPress: func() {}},
+		}}
+	}, nsgotest.Environment(env), nsgotest.Size(400, 200))
+	app.Focus("id:btn")
+	outline := func() core.Color {
+		v := app.Find("id:btn")
+		if v == nil {
+			t.Fatal("button not found")
+		}
+		return v.Style.Outline.Color
+	}
+	if got, want := outline(), core.DefaultTheme().Light.Focus; got != want {
+		t.Fatalf("without a system accent: outline = %#x, want default Focus %#x", got, want)
+	}
+	app.SetAccentColor(orange)
+	if got, want := outline(), orange.Faded(0.55); got != want {
+		t.Fatalf("with orange accent: outline = %#x, want %#x", got, want)
+	}
+	dark := env
+	dark.Dark, dark.AccentColor = true, orange
+	app.SetEnvironment(dark)
+	if got, want := outline(), orange.Faded(0.8); got != want {
+		t.Fatalf("with dark orange accent: outline = %#x, want %#x", got, want)
+	}
+	app.SetAccentColor(0)
+	if got, want := outline(), core.DefaultTheme().Dark.Focus; got != want {
+		t.Fatalf("after clearing the accent: outline = %#x, want default dark Focus %#x", got, want)
+	}
 }

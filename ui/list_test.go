@@ -102,7 +102,7 @@ func TestListMultiple(t *testing.T) {
 func TestListFocus(t *testing.T) {
 	rows := fruits(10)
 	var sel *Selection
-	app, p := start(t, desktopEnv, func(cx *core.Scope) core.Node {
+	app, _ := start(t, desktopEnv, func(cx *core.Scope) core.Node {
 		sel = NewSelection(cx, false)
 		return core.View{Children: []core.Node{
 			List{TestID: "list", Count: func() int { return len(rows) }, RowLabel: func(i int) string { return rows[i] }, Selection: sel,
@@ -117,7 +117,7 @@ func TestListFocus(t *testing.T) {
 	if got := sel.Keys(); !slices.Equal(got, []any{0}) {
 		t.Fatalf("down from no row chose %v, want the first by index", got)
 	}
-	if app.Find("label:Fruit 0").Style.Outline.Color != p.Info {
+	if app.Find("label:Fruit 0").Style.Outline.Color != core.DefaultTheme().Light.Focus {
 		t.Fatal("the cursor's row shows no ring while the list has the focus")
 	}
 	app.Key("tab")
