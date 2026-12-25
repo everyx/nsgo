@@ -34,8 +34,9 @@ type (
 	// WindowControlsStyle chooses the look of the caption buttons NSGo draws on Windows and Linux.
 	WindowControlsStyle = core.WindowControlsStyle
 	// WindowMaterial is a translucent material behind the window's
-	// content: one of macOS's vibrancy materials, or of Windows 11's
-	// system backdrops, each platform showing its closest.
+	// content: one of macOS's vibrancy materials, one of Windows 11's
+	// system backdrops, or a translucent blur tier on Wayland, each
+	// platform showing its closest.
 	WindowMaterial = core.WindowMaterial
 )
 
@@ -154,9 +155,10 @@ func SetWindowControls(cx *core.Scope, c WindowControls) { cx.SetWindowControls(
 
 // SetWindowMaterial puts m behind the window's content, or makes the
 // window opaque again with WindowMaterialNone; nsgo.WindowMaterial
-// starts the window with one. macOS changes it any time; Windows 11 22H2
-// and later only in a window started with a material, others staying
-// opaque.
+// starts the window with one. macOS changes it any time; Linux does on
+// composited Wayland with backdrop blur under GTK 4.24+, staying opaque
+// elsewhere; Windows 11 22H2 and later only in a window started with a
+// material, others staying opaque.
 func SetWindowMaterial(cx *core.Scope, m WindowMaterial) { cx.SetWindowMaterial(m) }
 
 // SetWindowTransparent makes the window transparent, without a background or frame, so what is behind it shows wherever the app draws nothing, or gives it back both; WindowOptions.Transparent and nsgo.WindowTransparent open a window so. It takes effect where CanMakeWindowsTransparent is true: macOS and Linux change it any time, and Windows only in a window opened transparent, whose composition holds from its creation; such a window is opaque, white behind the app's views, while framed.

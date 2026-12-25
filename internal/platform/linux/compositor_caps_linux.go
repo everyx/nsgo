@@ -31,6 +31,7 @@ func ProbeCompositorCapabilities(appID string) CompositorCapabilities {
 		DesktopSession:    os.Getenv("DESKTOP_SESSION"),
 		SwaySock:          os.Getenv("SWAYSOCK"),
 		HyprlandSignature: os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"),
+		GDKWaylandDisable: os.Getenv("GDK_WAYLAND_DISABLE"),
 	}
 	if gtkGetMinorVersion != nil {
 		probe.GTKMinorVersion = gtkGetMinorVersion()

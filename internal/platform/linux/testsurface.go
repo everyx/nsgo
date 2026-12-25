@@ -840,7 +840,7 @@ func (t *testSurface) Screenshot() ([]byte, error) {
 			cr := cairoCreate(surface)
 			painted := w.paint(cr)
 			limit := 2 * time.Second
-			transparent := w.transparent && displayComposites()
+			transparent := w.transparent && w.material == driver.WindowMaterialNone && displayComposites()
 			if transparent {
 				limit = 200 * time.Millisecond
 			}

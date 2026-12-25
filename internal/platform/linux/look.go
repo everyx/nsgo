@@ -72,10 +72,13 @@ func skipTaskbarHint() bool {
 	return display != 0 && gTypeIsA(display, gdkX11DisplayGetType()) != 0
 }
 
-// applyLook opens the window as opts ask: transparent, without a shadow, off the task list, with its title bar hidden.
+// applyLook opens the window as opts ask: transparent, material, without a shadow, off the task list, with its title bar hidden.
 func (w *window) applyLook(opts Options) {
 	if opts.Transparent {
 		w.setTransparent(true)
+	}
+	if opts.Material != driver.WindowMaterialNone {
+		w.setMaterial(opts.Material)
 	}
 	if opts.NoShadow {
 		w.setShadow(false)
@@ -128,7 +131,7 @@ func titleBarCSS(name string, background driver.Color) string {
 }
 
 // windowCSSName assigns and returns w.win's unique GTK widget name so per-window
-// CSS providers target this window alone.
+// CSS providers (title bar tinting and window materials) target this window alone.
 func (w *window) windowCSSName() string {
 	if w.chrome.titleName == "" {
 		w.chrome.titleName = fmt.Sprintf("nsgo-window-%d", surfaceNames.Add(1))
@@ -137,9 +140,9 @@ func (w *window) windowCSSName() string {
 	return w.chrome.titleName
 }
 
-// applyTitleBarColor paints the default title bar of a decorated window of the app's own in the color along the top of its content (titleBarCSS), or leaves it to the theme without such a color, with TitleBarSystem, a hidden title bar or a transparent window. It is a style under the window's name, above the theme, as embedded views' schemes are (scheme.go).
+// applyTitleBarColor paints the default title bar of a decorated window of the app's own in the color along the top of its content (titleBarCSS), or leaves it to the theme without such a color, with TitleBarSystem, a hidden title bar, a material or a transparent window. It is a style under the window's name, above the theme, as embedded views' schemes are (scheme.go).
 func (w *window) applyTitleBarColor() {
-	blends := w.ownWindow() && w.chrome.titleBar == driver.TitleBarDefault && w.chrome.background&0xff == 0xff && !w.transparent
+	blends := w.ownWindow() && w.chrome.titleBar == driver.TitleBarDefault && w.chrome.background&0xff == 0xff && !w.transparent && w.material == driver.WindowMaterialNone
 	w.removeTitleBarColor()
 	if !blends {
 		return

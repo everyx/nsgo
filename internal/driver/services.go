@@ -182,8 +182,9 @@ const (
 // WindowMaterial is a translucent material behind a desktop window's
 // content, where the app draws nothing opaque. macOS shows a system
 // vibrancy material; Windows 11 22H2 and later shows Mica, Acrylic or Mica
-// Alt, choosing the closest backdrop for the other names. Other platforms
-// keep the window opaque.
+// Alt, choosing the closest backdrop for the other names; composited
+// Wayland with ext_background_effect_manager_v1 under GTK 4.24+ shows a
+// matching translucent blur tier. Other platforms keep the window opaque.
 //
 // The window starts with nsgo.WindowMaterial's and changes it with
 // WindowSetMaterial; Windows shows one only in a window started with

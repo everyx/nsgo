@@ -84,9 +84,8 @@ type Options struct {
 	Fonts []string
 	// Appearance is the appearance the app starts in.
 	Appearance driver.Appearance
-	// Material is the window's requested material (nsgo.WindowMaterial),
-	// ignored on Linux where GTK 4 has no behind-window compositor blur
-	// material, so windows stay opaque and report WindowMaterialNone.
+	// Material is the translucent material behind the window's content where
+	// the app draws nothing opaque (nsgo.WindowMaterial, material.go).
 	Material driver.WindowMaterial
 	// Constraints limit the window (nsgo.WindowConstraints).
 	Constraints driver.WindowConstraints
@@ -216,6 +215,11 @@ type window struct {
 	wmLayoutHandler uint64
 	// compositedHandler is the handler on the display's composited property, which outlives the window.
 	compositedHandler uint64
+	// materialRequested is the material the app last requested; material is the one active where the display can blur behind the window, styled through materialProvider in materialDark (material.go).
+	materialRequested driver.WindowMaterial
+	material          driver.WindowMaterial
+	materialDark      bool
+	materialProvider  uintptr
 	// themeSeen records whether GTK's active theme CSS defined theme colors on w.win, so GTK 4.22's gresource reload bug on color-scheme changes can be detected and recovered (system.go).
 	themeSeen bool
 	// embedded is set for a host's widget (NewView): the host owns the
@@ -692,6 +696,7 @@ func start(app engine.App, opts Options) (*window, error) {
 	// its first frame in parallel while GTK reloads theme stylesheets.
 	w.startEngine(app, opts, driver.Size{Width: opts.Width, Height: opts.Height})
 	w.setAppearance(opts.Appearance)
+	w.refreshMaterial()
 	w.setupSettings()
 	warmSpareWidgets()
 	return w, nil
@@ -775,9 +780,12 @@ func (w *window) openSurface(cfg driver.SurfaceConfig) {
 	}
 	opts.Hidden = cfg.Hidden
 	opts.Constraints = cfg.Constraints
-	// Only a window is transparent, shadowless or off the task list of its own choice.
+	// Only a window is transparent, shadowless, materialized or off the task list of its own choice.
 	normalWindow := cfg.Kind == driver.SurfaceWindow
 	opts.Material = driver.WindowMaterialNone
+	if normalWindow {
+		opts.Material = cfg.Material
+	}
 	opts.Transparent, opts.NoShadow, opts.SkipTaskbar = cfg.Transparent && normalWindow, cfg.NoShadow && normalWindow, cfg.SkipTaskbar && normalWindow
 	opts.Maximized = cfg.Maximized && normalWindow
 	opts.TitleBar, opts.TitleBarHeight = driver.TitleBarDefault, 0
@@ -847,6 +855,7 @@ func (w *window) openSurface(cfg driver.SurfaceConfig) {
 	}
 	child.setPointerEvents(cfg.PointerEvents)
 	child.env = child.environmentLazy()
+	child.refreshMaterial()
 	child.engine = w.engine.Attach(cfg.ID, child)
 	if opts.test != nil {
 		if opts.test.windows == nil {
@@ -1201,7 +1210,7 @@ func (w *window) setupSettings() {
 			w.wmLayoutHandler = gSignalConnect(settings, "changed::button-layout", cbSettingsChanged, w.handle)
 		}
 	}
-	// An X11 compositing manager starting or stopping changes whether a transparent window shows through (WindowCapabilities.Transparent, CanMakeWindowsTransparent, WindowTransparent).
+	// An X11 compositing manager starting or stopping changes whether a transparent or material window shows through (WindowCapabilities.Transparent, CanMakeWindowsTransparent, WindowTransparent, WindowMaterial).
 	if display := gdkDisplayGetDefault(); display != 0 && !w.embedded {
 		w.compositedHandler = gSignalConnect(display, "notify::composited", cbSettingsChanged, w.handle)
 	}
@@ -1664,6 +1673,7 @@ func (w *window) releaseSurface() {
 		}
 		w.settingsHandlers = nil
 	}
+	w.removeMaterial()
 	w.removeTitleBarColor()
 	w.caption.icons.release()
 	w.releaseTitlebars()
@@ -2914,7 +2924,9 @@ func (w *window) windowCommand(c *driver.WindowCommand) {
 	case driver.WindowSetControls:
 		w.setControls(c.Controls)
 	case driver.WindowSetMaterial:
-		// GTK 4 has no behind-window compositor blur material, so Linux keeps windows opaque and reports WindowMaterialNone.
+		if w.kind == driver.SurfaceWindow {
+			w.setMaterial(c.Material)
+		}
 	case driver.WindowSetConstraints:
 		w.setConstraints(c.Constraints)
 	case driver.WindowSetPointerEvents:

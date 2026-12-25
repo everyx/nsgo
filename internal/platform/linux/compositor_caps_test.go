@@ -61,6 +61,53 @@ func assertCapInvariants(t *testing.T, caps CompositorCapabilities) {
 	}
 }
 
+func TestBackdropBlurGate(t *testing.T) {
+	cases := []struct {
+		name       string
+		backend    DisplayBackend
+		composited bool
+		gtkMinor   uint32
+		effect     uint32
+		disable    string
+		want       bool
+	}{
+		{"wayland blur ready", DisplayBackendWayland, true, 24, 1, "", true},
+		{"wayland newer versions", DisplayBackendWayland, true, 26, 2, "", true},
+		{"wayland unrelated GDK_WAYLAND_DISABLE", DisplayBackendWayland, true, 24, 1, "wp_color_manager_v1", true},
+		{"wayland disabled explicitly", DisplayBackendWayland, true, 24, 1, "ext_background_effect_manager_v1", false},
+		{"wayland disabled in list", DisplayBackendWayland, true, 24, 1, "foo, ext_background_effect_manager_v1, bar", false},
+		{"wayland disabled all", DisplayBackendWayland, true, 24, 1, "all", false},
+		{"x11", DisplayBackendX11, true, 24, 1, "", false},
+		{"xwayland", DisplayBackendXWayland, true, 24, 1, "", false},
+		{"unknown backend", DisplayBackendUnknown, true, 24, 1, "", false},
+		{"not composited", DisplayBackendWayland, false, 24, 1, "", false},
+		{"GTK 4.22 lacks Wayland forwarding", DisplayBackendWayland, true, 22, 1, "", false},
+		{"older GTK", DisplayBackendWayland, true, 20, 1, "", false},
+		{"no effect protocol", DisplayBackendWayland, true, 24, 0, "", false},
+	}
+	for _, tc := range cases {
+		if got := supportsBackdropBlur(tc.backend, tc.composited, tc.gtkMinor, tc.effect, tc.disable); got != tc.want {
+			t.Errorf("%s: supportsBackdropBlur = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBackdropBlurMatchesWaylandBackgroundEffectManagerGlobal(t *testing.T) {
+	if ProtoExtBackgroundEffect != "ext_background_effect_manager_v1" {
+		t.Fatalf("ProtoExtBackgroundEffect = %q, want ext_background_effect_manager_v1", ProtoExtBackgroundEffect)
+	}
+	caps := DeriveCompositorCapabilities(CompositorProbe{
+		GDKBackend:        "wayland",
+		GTKMinorVersion:   24,
+		DisplayComposited: true,
+		WaylandGlobals:    map[string]uint32{"ext_background_effect_manager_v1": 1},
+	})
+	assertCapInvariants(t, caps)
+	if caps.BackdropBlur.State != CapabilitySupported || caps.BackdropBlur.Protocol != "ext_background_effect_manager_v1" {
+		t.Fatalf("BackdropBlur = %+v, want supported via ext_background_effect_manager_v1", caps.BackdropBlur)
+	}
+}
+
 func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -109,7 +156,7 @@ func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 					t.Errorf("HDR = %+v, want supported via wp_color_manager_v1", caps.HDR)
 				}
 				if caps.BackdropBlur.State != CapabilityUnsupported {
-					t.Errorf("BackdropBlur = %+v, want unsupported without ext_background_effect_v1", caps.BackdropBlur)
+					t.Errorf("BackdropBlur = %+v, want unsupported without ext_background_effect_manager_v1", caps.BackdropBlur)
 				}
 				if caps.Tray.State != CapabilityUnsupported || !strings.Contains(caps.Tray.Reason, "AppIndicator") {
 					t.Errorf("Tray = %+v, want unsupported mentioning AppIndicator", caps.Tray)
@@ -141,7 +188,7 @@ func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 				GDKBackend:        "wayland",
 				WaylandDisplay:    "wayland-0",
 				XDGCurrentDesktop: "GNOME",
-				GTKMinorVersion:   22,
+				GTKMinorVersion:   24,
 				DisplayComposited: true,
 				WaylandGlobals: map[string]uint32{
 					ProtoExtIdleNotifier:     1,
@@ -164,7 +211,7 @@ func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 					t.Errorf("Tray = %+v, want supported with AppIndicator", caps.Tray)
 				}
 				if caps.BackdropBlur.State != CapabilitySupported || caps.BackdropBlur.Protocol != ProtoExtBackgroundEffect {
-					t.Errorf("BackdropBlur = %+v, want supported with GTK 4.22 + ext_background_effect_v1", caps.BackdropBlur)
+					t.Errorf("BackdropBlur = %+v, want supported with GTK 4.24 + ext_background_effect_manager_v1", caps.BackdropBlur)
 				}
 			},
 		},
@@ -175,7 +222,7 @@ func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 				WaylandDisplay:    "wayland-0",
 				XDGSessionType:    "wayland",
 				XDGCurrentDesktop: "KDE",
-				GTKMinorVersion:   22,
+				GTKMinorVersion:   24,
 				DisplayComposited: true,
 				LayerShellLoaded:  true,
 				WaylandGlobals: map[string]uint32{
@@ -277,7 +324,7 @@ func TestDeriveCompositorCapabilitiesMatrix(t *testing.T) {
 				GDKBackend:        "wayland",
 				WaylandDisplay:    "wayland-1",
 				HyprlandSignature: "abc123",
-				GTKMinorVersion:   22,
+				GTKMinorVersion:   24,
 				DisplayComposited: true,
 				LayerShellLoaded:  false, // gtk4-layer-shell missing
 				WaylandGlobals: map[string]uint32{
@@ -559,27 +606,39 @@ func TestProtocolVersionGatingAndFallbacks(t *testing.T) {
 		}
 	})
 
-	t.Run("backdrop blur requires both ext_background_effect_v1 and GTK 4.22+", func(t *testing.T) {
-		oldGTK := DeriveCompositorCapabilities(CompositorProbe{
-			GDKBackend:        "wayland",
-			GTKMinorVersion:   20,
-			DisplayComposited: true,
-			WaylandGlobals:    map[string]uint32{ProtoExtBackgroundEffect: 1},
-		})
-		assertCapInvariants(t, oldGTK)
-		if oldGTK.BackdropBlur.State != CapabilityUnsupported || !strings.Contains(oldGTK.BackdropBlur.Reason, "4.22") {
-			t.Errorf("GTK 4.20 BackdropBlur = %+v, want unsupported citing GTK 4.22+", oldGTK.BackdropBlur)
-		}
-
-		newGTK := DeriveCompositorCapabilities(CompositorProbe{
+	t.Run("backdrop blur requires ext_background_effect_manager_v1, GTK 4.24+, and GDK_WAYLAND_DISABLE unset", func(t *testing.T) {
+		gtk22 := DeriveCompositorCapabilities(CompositorProbe{
 			GDKBackend:        "wayland",
 			GTKMinorVersion:   22,
 			DisplayComposited: true,
 			WaylandGlobals:    map[string]uint32{ProtoExtBackgroundEffect: 1},
 		})
+		assertCapInvariants(t, gtk22)
+		if gtk22.BackdropBlur.State != CapabilityUnsupported || !strings.Contains(gtk22.BackdropBlur.Reason, "4.24") {
+			t.Errorf("GTK 4.22 BackdropBlur = %+v, want unsupported citing GTK 4.24+", gtk22.BackdropBlur)
+		}
+
+		disabledGTK := DeriveCompositorCapabilities(CompositorProbe{
+			GDKBackend:        "wayland",
+			GTKMinorVersion:   24,
+			DisplayComposited: true,
+			GDKWaylandDisable: ProtoExtBackgroundEffect,
+			WaylandGlobals:    map[string]uint32{ProtoExtBackgroundEffect: 1},
+		})
+		assertCapInvariants(t, disabledGTK)
+		if disabledGTK.BackdropBlur.State != CapabilityUnsupported || !strings.Contains(disabledGTK.BackdropBlur.Reason, "GDK_WAYLAND_DISABLE") {
+			t.Errorf("GDK_WAYLAND_DISABLE BackdropBlur = %+v, want unsupported citing GDK_WAYLAND_DISABLE", disabledGTK.BackdropBlur)
+		}
+
+		newGTK := DeriveCompositorCapabilities(CompositorProbe{
+			GDKBackend:        "wayland",
+			GTKMinorVersion:   24,
+			DisplayComposited: true,
+			WaylandGlobals:    map[string]uint32{ProtoExtBackgroundEffect: 1},
+		})
 		assertCapInvariants(t, newGTK)
 		if newGTK.BackdropBlur.State != CapabilitySupported {
-			t.Errorf("GTK 4.22 BackdropBlur = %+v, want supported", newGTK.BackdropBlur)
+			t.Errorf("GTK 4.24 BackdropBlur = %+v, want supported", newGTK.BackdropBlur)
 		}
 	})
 
@@ -688,7 +747,7 @@ func TestCompositorCapabilitiesImmutabilityAndConcurrency(t *testing.T) {
 				GDKBackend:        "wayland",
 				XDGCurrentDesktop: "KDE",
 				DisplayComposited: true,
-				GTKMinorVersion:   22,
+				GTKMinorVersion:   24,
 				WaylandGlobals: map[string]uint32{
 					ProtoKDEPlasmaWindowManagement: 16,
 					ProtoExtIdleNotifier:           1,

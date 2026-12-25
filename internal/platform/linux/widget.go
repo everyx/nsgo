@@ -1181,7 +1181,7 @@ func (w *window) snapshotSurface(snap uintptr) {
 	w.updateInputRegion()
 	root := w.view(w.root)
 	rect := grapheneRect{0, 0, float32(gtkWidgetGetWidth(w.surface)), float32(gtkWidgetGetHeight(w.surface))}
-	if !w.transparent || !displayComposites() {
+	if (!w.transparent && w.material == driver.WindowMaterialNone) || !displayComposites() {
 		bg := driver.RGB(0xffffff)
 		if root != nil {
 			bg = background(root)

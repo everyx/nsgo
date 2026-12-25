@@ -20,7 +20,7 @@ const (
 	MinVersionExtIdleNotifier           = uint32(1)
 	ProtoWPColorManager                 = "wp_color_manager_v1"
 	MinVersionWPColorManager            = uint32(1)
-	ProtoExtBackgroundEffect            = "ext_background_effect_v1"
+	ProtoExtBackgroundEffect            = "ext_background_effect_manager_v1"
 	MinVersionExtBackgroundEffect       = uint32(1)
 	ProtoWlrLayerShell                  = "zwlr_layer_shell_v1"
 	MinVersionWlrLayerShell             = uint32(1)
@@ -33,6 +33,7 @@ const (
 	ProtoXdgExporterV1                  = "zxdg_exporter_v1"
 	MinVersionXdgExporterV1             = uint32(1)
 	minGTKMinorForBackdropFilter        = uint32(22)
+	minGTKMinorForBackdropEffect        = uint32(24)
 )
 
 // DisplayBackend identifies the active GDK display server and session pairing.
@@ -162,6 +163,7 @@ type CompositorProbe struct {
 	DesktopSession    string // DESKTOP_SESSION
 	SwaySock          string // SWAYSOCK
 	HyprlandSignature string // HYPRLAND_INSTANCE_SIGNATURE
+	GDKWaylandDisable string // GDK_WAYLAND_DISABLE
 
 	// GTK and display facts
 	GTKMinorVersion   uint32
@@ -653,6 +655,33 @@ func deriveTransparentCap(p CompositorProbe, backend DisplayBackend) CapabilityS
 	}
 }
 
+// waylandProtocolDisabled reports whether GDK_WAYLAND_DISABLE disables proto
+// (either explicitly or via "all").
+func waylandProtocolDisabled(disableEnv, proto string) bool {
+	if disableEnv == "" || proto == "" {
+		return false
+	}
+	for _, tok := range strings.FieldsFunc(disableEnv, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	}) {
+		if tok == "all" || tok == proto {
+			return true
+		}
+	}
+	return false
+}
+
+// supportsBackdropBlur reports whether the display can blur behind a window:
+// a composited Wayland display advertising ext_background_effect_manager_v1
+// v1+ under GTK 4.24+ (which forwards CSS backdrop-filter blur regions to the
+// Wayland compositor), unless GDK_WAYLAND_DISABLE disables that protocol.
+func supportsBackdropBlur(backend DisplayBackend, composited bool, gtkMinor, effectVersion uint32, gdkWaylandDisable string) bool {
+	return backend == DisplayBackendWayland && composited &&
+		gtkMinor >= minGTKMinorForBackdropEffect &&
+		effectVersion >= MinVersionExtBackgroundEffect &&
+		!waylandProtocolDisabled(gdkWaylandDisable, ProtoExtBackgroundEffect)
+}
+
 func deriveBackdropBlurCap(p CompositorProbe, backend DisplayBackend) CapabilityStatus {
 	switch backend {
 	case DisplayBackendWayland:
@@ -662,8 +691,14 @@ func deriveBackdropBlurCap(p CompositorProbe, backend DisplayBackend) Capability
 				Reason: "display is not composited",
 			}
 		}
+		if waylandProtocolDisabled(p.GDKWaylandDisable, ProtoExtBackgroundEffect) {
+			return CapabilityStatus{
+				State:  CapabilityUnsupported,
+				Reason: fmt.Sprintf("GDK_WAYLAND_DISABLE disables %s (window material stays opaque)", ProtoExtBackgroundEffect),
+			}
+		}
 		v := p.WaylandGlobals[ProtoExtBackgroundEffect]
-		if v >= MinVersionExtBackgroundEffect && p.GTKMinorVersion >= minGTKMinorForBackdropFilter {
+		if supportsBackdropBlur(backend, p.DisplayComposited, p.GTKMinorVersion, v, p.GDKWaylandDisable) {
 			return CapabilityStatus{
 				State:    CapabilitySupported,
 				Protocol: ProtoExtBackgroundEffect,
@@ -673,17 +708,17 @@ func deriveBackdropBlurCap(p CompositorProbe, backend DisplayBackend) Capability
 		if v >= MinVersionExtBackgroundEffect {
 			return CapabilityStatus{
 				State:  CapabilityUnsupported,
-				Reason: fmt.Sprintf("compositor advertises %s v%d, but GTK 4.%d+ is required for CSS backdrop-filter forwarding", ProtoExtBackgroundEffect, v, minGTKMinorForBackdropFilter),
+				Reason: fmt.Sprintf("compositor advertises %s v%d, but GTK 4.%d+ is required for CSS backdrop-filter forwarding", ProtoExtBackgroundEffect, v, minGTKMinorForBackdropEffect),
 			}
 		}
 		return CapabilityStatus{
 			State:  CapabilityUnsupported,
-			Reason: "compositor does not advertise ext_background_effect_v1 (window material degrades to translucent tint without behind-window blur)",
+			Reason: "compositor does not advertise ext_background_effect_manager_v1 (window material stays opaque without behind-window blur)",
 		}
 	case DisplayBackendX11, DisplayBackendXWayland:
 		return CapabilityStatus{
 			State:  CapabilityUnsupported,
-			Reason: "X11 has no compositor backdrop-blur protocol wired (window material degrades to translucent tint when composited)",
+			Reason: "X11 has no compositor backdrop-blur protocol wired (window material stays opaque)",
 		}
 	default:
 		return CapabilityStatus{
