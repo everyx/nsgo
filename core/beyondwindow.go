@@ -93,8 +93,14 @@ func (t *Tree) overlayPlaced(ev driver.Event) {
 	if n == nil || n.hoist == nil || n.hoist.beyond == nil || t.overlayRoom == nil || !t.overlayRoom.byPlatform {
 		return
 	}
-	b := n.hoist.beyond
 	at := n.hoist.placed
+	// A report from a popup that is closing arrives while the overlay is
+	// hidden and laid out at zero size; caching that placement would make the
+	// next showing extrapolate from the hidden layout (#6011).
+	if n.hidden || hiddenIn(n) || at.Bounds.Size.Width <= 0 || at.Bounds.Size.Height <= 0 {
+		return
+	}
+	b := n.hoist.beyond
 	placed := &platformPlaced{
 		anchor: b.real, size: at.Bounds.Size, origin: ev.Point, side: Placement(ev.Index),
 		wantSide: b.side, wantOrigin: b.origin,

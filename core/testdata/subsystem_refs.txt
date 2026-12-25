@@ -888,8 +888,10 @@ Tree.overlayPlaced Tree
 Tree.overlayPlaced Tree.changed
 Tree.overlayPlaced Tree.node
 Tree.overlayPlaced Tree.overlayRoom
+Tree.overlayPlaced hiddenIn
 Tree.overlayPlaced hoistNode.beyond
 Tree.overlayPlaced hoistNode.placed
+Tree.overlayPlaced node.hidden
 Tree.overlayPlaced nodeExtra.hoist
 Tree.readEnv Scope.AnimateLayout
 Tree.readEnv Tree

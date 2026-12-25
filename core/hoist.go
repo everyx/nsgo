@@ -619,6 +619,12 @@ func (t *Tree) placeHoisted(host *node) {
 			}
 		}
 		if n.hidden {
+			// Forget the platform's placement while hidden: showing starts
+			// from the anchor-derived request and waits for a fresh report
+			// once it is visible at its real size (#6011).
+			if b := n.hoist.beyond; b != nil {
+				b.placed, b.room, b.roomAt = nil, nil, Bounds{}
+			}
 			t.setFrame(n, Bounds{})
 		}
 		t.syncFrames(n)

@@ -320,3 +320,116 @@ func TestPlatformPlacedOverlayAlignEndAndHorizontalFlipResize(t *testing.T) {
 		t.Fatalf("end flipped Top resized origin = %v, want %v", got, want)
 	}
 }
+
+// A platform placement report that arrives while an overlay is hidden must
+// not be cached for its next showing, or the zero-size hidden layout would
+// extrapolate the re-shown overlay away from the anchor (#6011).
+func TestPlatformPlacedOverlayIgnoresHiddenReport(t *testing.T) {
+	var visible *Signal[bool]
+	h := newHost(t, Size{Width: 320, Height: 480}, func(cx *Scope) Node {
+		visible = NewSignal(cx, true)
+		var trigger Ref
+		return View{Children: []Node{
+			View{Ref: &trigger, Style: Style{Position: Absolute, Left: Pt(6), Top: Pt(46), Width: Pt(168), Height: Pt(36)}},
+			Overlay{Anchor: &trigger, Placement: PlaceTop, Offset: 4, Margin: 4, TestID: "tip",
+				StyleFunc: func() Style {
+					if !visible.Get() {
+						return Style{Display: DisplayNone}
+					}
+					return Style{Width: Pt(280), Height: Pt(24)}
+				}},
+		}}
+	})
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayArea, Index: driver.OverlayPlacedByPlatform,
+		Size: Size{Width: 1280, Height: 800}})
+	h.commit()
+	h.drain()
+	tip := h.find("tip")
+	want := Bounds{Origin: Point{X: -50, Y: 18}, Size: Size{Width: 280, Height: 24}}
+	if tip.frame != want {
+		t.Fatalf("shown tip frame = %v, want %v", tip.frame, want)
+	}
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayPlaced, ID: tip.id, Point: Point{X: -50, Y: 18},
+		Index: driver.OverlaySideTop, Size: Size{Width: 280, Height: 24}})
+	h.commit()
+	h.drain()
+
+	visible.Set(false)
+	h.commit()
+	h.drain()
+	// Late placement report from the closing popup, after the overlay is hidden.
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayPlaced, ID: tip.id, Point: Point{X: -50, Y: 18},
+		Index: driver.OverlaySideTop, Size: Size{Width: 280, Height: 24}})
+	h.commit()
+	h.drain()
+
+	visible.Set(true)
+	h.commit()
+	h.drain()
+	if tip.frame != want {
+		t.Fatalf("re-shown tip frame = %v, want %v", tip.frame, want)
+	}
+}
+
+// Reopening a platform-placed overlay starts from the anchor-derived
+// requested placement, not a platform flip cached before or during hiding,
+// and takes the platform's next report only once it shows at its real size.
+func TestPlatformPlacedOverlayReopensFromRequestedPlacement(t *testing.T) {
+	var shown *Signal[bool]
+	h := newHost(t, Size{Width: 320, Height: 480}, func(cx *Scope) Node {
+		shown = NewSignal(cx, true)
+		var trigger Ref
+		return View{Children: []Node{
+			View{Ref: &trigger, Style: Style{Position: Absolute, Left: Pt(6), Top: Pt(46), Width: Pt(168), Height: Pt(36)}},
+			Overlay{Anchor: &trigger, Placement: PlaceTop, Offset: 4, Margin: 4, TestID: "tip",
+				StyleFunc: func() Style {
+					if !shown.Get() {
+						return Style{Display: DisplayNone}
+					}
+					return Style{Width: Pt(280), Height: Pt(24)}
+				}},
+		}}
+	})
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayArea, Index: driver.OverlayPlacedByPlatform,
+		Size: Size{Width: 1280, Height: 800}})
+	h.commit()
+	h.drain()
+	tip := h.find("tip")
+	requested := Bounds{Origin: Point{X: -50, Y: 18}, Size: Size{Width: 280, Height: 24}}
+	flipped := Bounds{Origin: Point{X: -50, Y: 86}, Size: Size{Width: 280, Height: 24}}
+	if tip.frame != requested {
+		t.Fatalf("shown tip frame = %v, want %v", tip.frame, requested)
+	}
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayPlaced, ID: tip.id, Point: flipped.Origin,
+		Index: driver.OverlaySideBottom, Size: flipped.Size})
+	h.commit()
+	h.drain()
+	if tip.frame != flipped {
+		t.Fatalf("platform-placed tip frame = %v, want %v", tip.frame, flipped)
+	}
+
+	shown.Set(false)
+	h.commit()
+	h.drain()
+	// A late hidden report must not be used either.
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayPlaced, ID: tip.id, Point: flipped.Origin,
+		Index: driver.OverlaySideBottom, Size: flipped.Size})
+	h.commit()
+	h.drain()
+
+	shown.Set(true)
+	h.commit()
+	h.drain()
+	if tip.frame != requested {
+		t.Fatalf("re-shown tip frame = %v, want fresh requested %v before the platform report", tip.frame, requested)
+	}
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventOverlayPlaced, ID: tip.id, Point: flipped.Origin,
+		Index: driver.OverlaySideBottom, Size: flipped.Size})
+	h.commit()
+	h.drain()
+	if tip.frame != flipped {
+		t.Fatalf("tip frame after platform report = %v, want %v", tip.frame, flipped)
+	}
+}
