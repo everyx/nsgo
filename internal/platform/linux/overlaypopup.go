@@ -106,6 +106,14 @@ var (
 	overlayPopups = map[uintptr]*overlayPopup{}
 )
 
+// pendingOverlay is the render node of an overlay captured by the root
+// view's snapshot before its popup opens, so the popup's first frame already
+// has its content and the window does not paint it in the meantime.
+type pendingOverlay struct {
+	node   uintptr
+	origin driver.Point
+}
+
 // overlayPopup is an overlay shown in a popover of its own.
 type overlayPopup struct {
 	w      *window
@@ -154,6 +162,7 @@ type overlayPopup struct {
 // popupsEnabled reports whether overlays show past the window: with a
 // compositor to show a see-through popup.
 func popupsEnabled(widget uintptr) bool {
+	bindLook()
 	display := gdkDisplayGetDefault()
 	return display != 0 && gdkDisplayIsComposited(display) != 0
 }
@@ -200,12 +209,22 @@ func (w *window) syncPopups() {
 	root := w.view(w.root)
 	enabled := root != nil && root.widget != 0 && popupsEnabled(root.widget)
 	w.tellOverlayRoom(root, enabled)
+	droppedPending := false
+	for v := range w.pendingOverlays {
+		if !enabled || root == nil || v == nil || v.deleted || v.parent != root || !showsBeyond(v) {
+			w.dropPendingOverlay(v)
+			droppedPending = true
+		}
+	}
 	for _, p := range slices.Clone(w.overlayPopups) {
 		if !enabled || p.v.deleted || p.v.parent != root || !showsBeyond(p.v) {
 			p.close()
 		}
 	}
 	if !enabled {
+		if droppedPending && root != nil && root.widget != 0 {
+			gtkWidgetQueueDraw(root.widget)
+		}
 		return
 	}
 	for _, v := range root.children {
@@ -281,6 +300,9 @@ func (w *window) openPopup(root, v *view) {
 	}
 	h := nextHandle.Add(1)
 	p := &overlayPopup{w: w, v: v, handle: h}
+	if node, origin, ok := w.takePendingOverlay(v); ok {
+		p.node, p.nodeOrigin = node, origin
+	}
 	overlayPopups[h] = p
 	p.painter = gObjectRef(gObjectNew(painterType, nil))
 	setWidget(p.painter, widgetRef{w: w, popup: p})
@@ -333,6 +355,7 @@ func (w *window) closePopups() {
 	for _, p := range slices.Clone(w.overlayPopups) {
 		p.close()
 	}
+	w.dropPendingOverlays()
 }
 
 // presentPopups re-presents open popups when the parent surface's allocation
@@ -757,11 +780,46 @@ func (w *window) beginOverlaySnapshot(v *view) {
 	}
 }
 
+// takePendingOverlay removes and returns the render node captured for v before
+// its popup opened.
+func (w *window) takePendingOverlay(v *view) (uintptr, driver.Point, bool) {
+	p, ok := w.pendingOverlays[v]
+	if !ok {
+		return 0, driver.Point{}, false
+	}
+	delete(w.pendingOverlays, v)
+	return p.node, p.origin, true
+}
+
+// dropPendingOverlay releases the render node captured for v before its popup
+// opened, if any.
+func (w *window) dropPendingOverlay(v *view) {
+	if p, ok := w.pendingOverlays[v]; ok {
+		if p.node != 0 {
+			gskRenderNodeUnref(p.node)
+		}
+		delete(w.pendingOverlays, v)
+	}
+}
+
+// dropPendingOverlays releases every captured overlay render node waiting for
+// a popup.
+func (w *window) dropPendingOverlays() {
+	for v, p := range w.pendingOverlays {
+		if p.node != 0 {
+			gskRenderNodeUnref(p.node)
+		}
+		delete(w.pendingOverlays, v)
+	}
+}
+
 // captureOverlay records overlay c's render node aside for its popup instead of
-// drawing it into its root view v, and reports whether it did. A Topmost
-// overlay the window shows after a popup's goes to that popup too.
+// drawing it into its root view v, and reports whether it did. An overlay whose
+// popup has not opened yet is captured into pendingOverlays so the first popup
+// frame has its content and the window never paints it in the meantime. A
+// Topmost overlay the window shows after a popup's goes to that popup too.
 func (w *window) captureOverlay(v *view, c, snap uintptr) bool {
-	if len(w.overlayPopups) == 0 || v.id != w.root || w.trayWalk {
+	if v.id != w.root || w.trayWalk {
 		return false
 	}
 	var p *overlayPopup
@@ -771,13 +829,35 @@ func (w *window) captureOverlay(v *view, c, snap uintptr) bool {
 			break
 		}
 	}
+	if p == nil {
+		r, ok := lookupWidget(c)
+		if !ok || r.v == nil || r.v.parent != v || !showsBeyond(r.v) || !popupsEnabled(v.widget) {
+			if len(w.overlayPopups) == 0 {
+				return false
+			}
+			return w.shareTopmost(v, c, snap)
+		}
+		if w.backdropStop != nil {
+			// Backdrop passes walk root to sample what lies behind a view; they
+			// must not mutate popup render nodes or intercept backdropPath.
+			return w.backdropPath[v] != r.v
+		}
+		aside := gtkSnapshotNew()
+		gtkWidgetSnapshotChild(v.widget, c, aside)
+		node := gtkSnapshotFreeToNode(aside)
+		w.dropPendingOverlay(r.v)
+		if node != 0 {
+			if w.pendingOverlays == nil {
+				w.pendingOverlays = make(map[*view]pendingOverlay)
+			}
+			w.pendingOverlays[r.v] = pendingOverlay{node: node, origin: r.v.allocOrigin}
+		}
+		return true
+	}
 	if w.backdropStop != nil {
 		// Backdrop passes walk root to sample what lies behind a view; they
 		// must not mutate popup render nodes or intercept backdropPath.
-		return p != nil && w.backdropPath[v] != p.v
-	}
-	if p == nil {
-		return w.shareTopmost(v, c, snap)
+		return w.backdropPath[v] != p.v
 	}
 	aside := gtkSnapshotNew()
 	gtkWidgetSnapshotChild(v.widget, c, aside)

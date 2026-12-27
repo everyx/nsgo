@@ -869,3 +869,35 @@ func TestFlippedPopupSuppressesSnapshotUntilFlipPlacementLands(t *testing.T) {
 		t.Fatalf("snapshot after flipped layout landed appended %v, want [%d]", appended, renderNode)
 	}
 }
+
+func TestPendingOverlayNodesAreReleased(t *testing.T) {
+	prev := gskRenderNodeUnref
+	var unreffed []uintptr
+	gskRenderNodeUnref = func(node uintptr) { unreffed = append(unreffed, node) }
+	t.Cleanup(func() { gskRenderNodeUnref = prev })
+
+	v1, v2, v3 := &view{}, &view{}, &view{}
+	w := &window{pendingOverlays: map[*view]pendingOverlay{
+		v1: {node: 0x10, origin: driver.Point{X: 1, Y: 2}},
+		v2: {node: 0x20},
+		v3: {node: 0x30},
+	}}
+	w.dropPendingOverlay(v1)
+	w.dropPendingOverlay(v1)
+	if len(unreffed) != 1 || unreffed[0] != 0x10 {
+		t.Fatalf("dropPendingOverlay unreffed %v, want [0x10]", unreffed)
+	}
+	if node, origin, ok := w.takePendingOverlay(v2); !ok || node != 0x20 || origin != (driver.Point{}) {
+		t.Fatalf("takePendingOverlay = (%#x, %v, %v), want (0x20, zero, true)", node, origin, ok)
+	}
+	if _, ok := w.pendingOverlays[v2]; ok {
+		t.Fatal("takePendingOverlay left the node in pendingOverlays")
+	}
+	if len(unreffed) != 1 {
+		t.Fatalf("takePendingOverlay unreffed %v, want ownership transferred", unreffed)
+	}
+	w.dropPendingOverlays()
+	if len(w.pendingOverlays) != 0 || len(unreffed) != 2 || unreffed[1] != 0x30 {
+		t.Fatalf("dropPendingOverlays left %d entries and unreffed %v, want [0x10 0x30]", len(w.pendingOverlays), unreffed)
+	}
+}

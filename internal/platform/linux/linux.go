@@ -248,7 +248,9 @@ type window struct {
 	// overlayPopups are the popovers its anchored overlays show in past it,
 	// and overlayRoom the room its root view was last given while
 	// overlayRoomSent (overlaypopup.go).
-	overlayPopups   []*overlayPopup
+	overlayPopups []*overlayPopup
+	// pendingOverlays are root snapshots of overlays waiting for their popup to open (overlaypopup.go).
+	pendingOverlays map[*view]pendingOverlay
 	overlayRoom     driver.Size
 	overlayRoomSent bool
 	// popupGap is what GTK takes of a popover's gap to its box (overlaypopup.go).
@@ -1145,6 +1147,7 @@ func (w *window) stop() {
 	w.closeEditors()
 	w.closeImages()
 	w.clearBackdrops()
+	w.dropPendingOverlays()
 	w.detachInputAnswer()
 	w.destroyOwnedWindows()
 	w.closeTasks()
@@ -1688,6 +1691,7 @@ func (w *window) releaseSurface() {
 		}
 	}
 	w.clearBackdrops()
+	w.dropPendingOverlays()
 	w.detachInputAnswer()
 	w.destroyOwnedWindows()
 	if len(w.settingsHandlers) > 0 {
@@ -2771,6 +2775,7 @@ func (w *window) setRoot(id driver.NodeID) {
 // delete drops v and its subtree. The engine deletes the children too,
 // so they are detached but their own items release what they hold.
 func (w *window) delete(v *view) {
+	w.dropPendingOverlay(v)
 	if !v.deleted {
 		w.batchDestroyWeight += viewDestroyWeight(v.kind)
 		if v.kind == driver.KindModal {
