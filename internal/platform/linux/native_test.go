@@ -2051,7 +2051,7 @@ func TestWheelSettlesOnPagesWithinInsets(t *testing.T) {
 		offset, rested := core.NewSignal(cx, driver.Points(0)), core.NewSignal(cx, 0)
 		cx.Effect(func() { cx.SetTitle(fmt.Sprintf("%s|%v|%d", title, offset.Get(), rested.Get())) })
 		return core.View{Style: core.Style{Width: driver.Pt(360), Height: driver.Pt(240), Background: driver.RGB(0xffffff)},
-			Children: []core.Node{core.Scroll{HideIndicator: true, ContentOffset: driver.Point{Y: -10},
+			Children: []core.Node{core.Scroll{TestID: "scroll", HideIndicator: true, ContentOffset: driver.Point{Y: -10},
 				Behavior:      driver.ScrollBehavior{Paging: true, ContentInset: driver.Edges{Top: 10}},
 				OnScroll:      func(e core.ScrollEvent) { offset.Set(e.Offset.Y) },
 				OnMomentumEnd: func(core.ScrollEvent) { rested.Update(func(n int) int { return n + 1 }) },
@@ -2060,8 +2060,11 @@ func TestWheelSettlesOnPagesWithinInsets(t *testing.T) {
 	}
 	w := startTestWindow(t, app, Options{Title: title, Width: 360, Height: 240})
 	waitForTitle(t, w, title+"|-10|0")
+	sv := waitScrollMounted(t, w, "scroll", 1, false)
 	w.onLoop(t, func() { w.wheel(driver.Point{X: 20, Y: 20}, 0, 30, false) })
-	waitForTitle(t, w, title+"|100|1")
+	// Paging lands on the laid-out viewport, which roundLayout snaps to device
+	// pixels: on a fractional scale 100 points may be 99.75 points.
+	waitForTitle(t, w, fmt.Sprintf("%s|%v|1", title, sv.frame.Size.Height))
 }
 
 // TestTouchAreasDecideWhatTakesAPress presses a menu outside its parent,
