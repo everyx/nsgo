@@ -3137,7 +3137,8 @@ func TestScrollbarDragSuppressesHoverAndMouseMove(t *testing.T) {
 	w.movePointer(driver.Point{X: 100, Y: 40}, 0)
 	events = nil
 
-	// Press the scrollbar on the right edge and drag across row2.
+	// Press the shown scrollbar on the right edge and drag across row2.
+	w.showBar(scroll)
 	barPt := driver.Point{X: 295, Y: 20}
 	if bar, _ := barAt(scroll, barPt); bar != scroll {
 		t.Fatalf("barAt(%+v) = %v, want scroll", barPt, bar)

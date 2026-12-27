@@ -810,8 +810,16 @@ func (w *window) updateEnvironment() {
 	}
 	redock := w.dock.Edge != driver.WindowPlaceDefault && w.visible && !slices.Equal(env.Displays, w.env.Displays)
 	selectionLookChanged := env.AccentColor != w.env.AccentColor || env.Dark != w.env.Dark
+	darkChanged := env.Dark != w.env.Dark
 	wasReduced := w.motionReduced()
 	w.env = env
+	if darkChanged {
+		for _, v := range w.views {
+			if v != nil && !v.deleted && v.kind == driver.KindScroll && v.barAlpha > 0 {
+				w.changed(v)
+			}
+		}
+	}
 	if w.motionReduced() != wasReduced {
 		w.reviseKeyframes()
 	}

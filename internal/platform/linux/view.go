@@ -78,6 +78,12 @@ type view struct {
 	zoom    float64
 	zooming *zoomAnim
 	wheel   scrollbar.Wheel // a snapping view's wheel turns
+	// glideShows says v's glide is user momentum that shows its scroll indicator.
+	glideShows bool
+	// The bar: when it last showed, its opacity, and whether its fade runs on the frame clock.
+	barShown   time.Time
+	barAlpha   float32
+	barTicking bool
 	// applied counts the core's ItemScrollTo and ItemScrollBy items,
 	// reported with each offset; sticky are a scroll view's sticky cells,
 	// and laid and shift a sticky cell's frame from the core and how far
@@ -523,7 +529,7 @@ func (w *window) onBarThumb(root *view, p driver.Point) bool {
 	if v == nil || !w.showsBar(v) {
 		return false
 	}
-	return v.bar().OnThumb(local, 4)
+	return v.bar().OnIndicatorThumb(local, 4)
 }
 
 // updatePointerCursor shows the resize-edge cursor, scroll-bar thumb arrow,
@@ -797,24 +803,35 @@ func (v *view) bar() scrollbar.Bar {
 	return b
 }
 
-// hoverBars shows the bars of the scroll views under at, the pointer.
+// hoverBars shows the bars of the scroll views whose edge track at, the
+// pointer, is over, as macOS does: moving along the track keeps the bar up,
+// while crossing the content leaves it alone.
 func (w *window) hoverBars(at driver.Point) {
-	var under []*view
-	if root := w.view(w.root); root != nil {
-		under = scrollsAt(root, at, nil)
+	root := w.view(w.root)
+	if root == nil {
+		return
 	}
-	if !slices.Equal(under, w.bars) {
-		w.bars = under
-		gtkWidgetQueueDraw(w.surface)
+	for _, v := range scrollsAt(root, at, nil) {
+		c := v.scrollConfig()
+		if c.HideIndicator || c.Behavior.NoScroll {
+			continue
+		}
+		if _, _, ok := v.bar().Indicator(); !ok {
+			continue
+		}
+		if v.bar().OnEdge(v.surfacePoint(at)) {
+			was := w.showsBar(v)
+			w.showBar(v)
+			if !was && w.pointerIn && w.barDrag == nil {
+				w.updatePointerCursor()
+			}
+		}
 	}
 }
 
-// showsBar reports whether v's scroll bar shows: while the pointer is
-// over v, drags the bar or autoscrolls a text selection.
+// showsBar reports whether v's scroll bar is visible: its opacity is above zero.
 func (w *window) showsBar(v *view) bool {
-	return !v.scrollConfig().HideIndicator && (w.barDrag != nil && w.barDrag.v == v ||
-		w.selectionAutoScroll != nil && w.selectionAutoScroll.active == v ||
-		slices.Contains(w.bars, v))
+	return v != nil && !v.scrollConfig().HideIndicator && v.barAlpha > 0
 }
 
 // pressBar starts dragging the scroll bar under at, if there is one.
@@ -824,10 +841,11 @@ func (w *window) pressBar(at driver.Point) bool {
 		return false
 	}
 	v, local := barAt(root, at)
-	if v == nil {
-		return false
+	if v == nil || !w.showsBar(v) {
+		return false // a faded bar leaves the press to the content, as macOS's does
 	}
-	w.barDrag = &barDrag{v: v, from: at, origin: driver.Point{X: at.X - local.X, Y: at.Y - local.Y}, drag: v.bar().Press(local)}
+	w.barDrag = &barDrag{v: v, from: at, origin: driver.Point{X: at.X - local.X, Y: at.Y - local.Y}, drag: v.bar().PressIndicator(local)}
+	w.showBar(v)
 	w.interruptScroll(v)
 	w.scrollEvent(v, driver.EventScrollDragStart)
 	w.updatePointerCursor()
@@ -846,12 +864,12 @@ func (w *window) dragBar(at driver.Point) {
 	local := driver.Point{X: at.X - d.origin.X, Y: at.Y - d.origin.Y}
 	if target, ok := d.drag.VirtualOffset(local); ok {
 		d.virtual, d.virtualAt = true, target
-		gtkWidgetQueueDraw(w.surface)
+		w.showBar(d.v)
+		w.changed(d.v)
 		w.engine.Dispatch(driver.Event{Kind: driver.EventVirtualScroll, ID: d.v.id, VirtualOffset: target, Count: d.v.applied})
 		return
 	}
 	w.scrollTo(d.v, d.drag.Offset(local))
-	gtkWidgetQueueDraw(w.surface)
 }
 
 func barAt(v *view, p driver.Point) (*view, driver.Point) {

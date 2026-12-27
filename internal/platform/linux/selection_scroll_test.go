@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/internal/driver"
+	"github.com/nsgo-dev/nsgo/internal/platform/scrollbar"
 	"github.com/nsgo-dev/nsgo/internal/platform/textselect"
 )
 
@@ -197,10 +198,24 @@ func TestSelectionAutoScrollLifecycle(t *testing.T) {
 		if !w.showsBar(sc) {
 			t.Error("autoscroll did not mark scroll indicator visible")
 		}
-		// Moving back inside stops ticking and hides the active bar immediately.
+		// Moving back inside stops ticking; the bar stays for IndicatorHold,
+		// then fades out over IndicatorFade.
 		w.autoScrollSelection(driver.Point{X: 100, Y: 90})
-		if w.selectionAutoScroll.ticking || w.showsBar(sc) {
-			t.Fatalf("interior move left ticking=%v showsBar=%v", w.selectionAutoScroll.ticking, w.showsBar(sc))
+		if w.selectionAutoScroll.ticking {
+			t.Fatal("interior move kept ticking")
+		}
+		if !w.showsBar(sc) {
+			t.Fatal("interior move hid the bar before IndicatorHold elapsed")
+		}
+		base := time.Now()
+		sc.barShown = base
+		w.step(sc, base.Add(scrollbar.IndicatorHold+scrollbar.IndicatorFade/2), false)
+		if a := sc.barAlpha; a <= 0 || a >= 1 {
+			t.Fatalf("mid-fade barAlpha = %v, want between 0 and 1", a)
+		}
+		w.step(sc, base.Add(scrollbar.IndicatorHold+scrollbar.IndicatorFade), false)
+		if w.showsBar(sc) || sc.barTicking {
+			t.Fatalf("bar did not fade out: showsBar=%v ticking=%v", w.showsBar(sc), sc.barTicking)
 		}
 		if w.stepSelectionAutoScroll(t0.Add(32 * time.Millisecond)) {
 			t.Error("step kept running after interior stop")
@@ -266,8 +281,8 @@ func TestSelectionAutoScrollLifecycle(t *testing.T) {
 				if w.selectionAutoScroll != nil {
 					t.Errorf("%s left selectionAutoScroll active", stop)
 				}
-				if w.showsBar(sc) {
-					t.Errorf("%s left scroll bar active", stop)
+				if !w.showsBar(sc) {
+					t.Errorf("%s hid the scroll bar before IndicatorHold elapsed", stop)
 				}
 				if stop != "deleteSource" && stop != "close" && w.selecting != nil && w.selecting.Dragging {
 					t.Errorf("%s left selection dragging", stop)

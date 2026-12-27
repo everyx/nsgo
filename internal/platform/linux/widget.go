@@ -46,10 +46,6 @@ const (
 	gtkOrientationH   = 0
 	gtkOrientationV   = 1
 	textOverhang      = 2 // points glyphs may paint outside their view
-	indicatorAlpha    = 0.35
-	indicatorThick    = 4.0
-	indicatorInset    = 2.0
-	indicatorMinimum  = 24.0
 	shadowBlurPerUnit = 2 // GSK blurs by twice a shadow radius, as NSH does
 )
 

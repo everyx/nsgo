@@ -9,7 +9,6 @@ import (
 	"unsafe"
 
 	"github.com/nsgo-dev/nsgo/internal/driver"
-	"github.com/nsgo-dev/nsgo/internal/platform/scrollbar"
 )
 
 var emptyEffects driver.Effects
@@ -244,7 +243,7 @@ func (w *window) snapshotView(v *view, snap uintptr) {
 		snapshotEdges(v, cur)
 		snapshotSpinner(v, cur, time.Now())
 		if w.showsBar(v) {
-			snapshotIndicator(v, cur)
+			w.snapshotIndicator(v, cur)
 		}
 	}
 	if clip {
@@ -676,15 +675,23 @@ func snapshotBorder(snap uintptr, sh *shape, s *driver.ViewStyle) {
 	}
 }
 
-// snapshotIndicator draws a scroll bar's thumb while the pointer is over
-// the scroll view or drags the thumb.
-func snapshotIndicator(v *view, snap uintptr) {
-	thumb, ok := v.bar().Thumb()
-	if !ok {
+// snapshotIndicator draws v's overlay scroll indicator at its current opacity.
+func (w *window) snapshotIndicator(v *view, snap uintptr) {
+	thumb, _, ok := v.bar().Indicator()
+	if !ok || v.barAlpha <= 0 {
 		return
 	}
-	r := roundedRect(float32(thumb.Origin.X), float32(thumb.Origin.Y), float32(thumb.Size.Width), float32(thumb.Size.Height), float32(scrollbar.Thickness)/2)
-	fillRounded(snap, &r, driver.RGBA(0x000000, indicatorAlpha))
+	r := roundedRect(float32(thumb.Origin.X), float32(thumb.Origin.Y), float32(thumb.Size.Width), float32(thumb.Size.Height),
+		min(float32(thumb.Size.Width), float32(thumb.Size.Height))/2)
+	fillRounded(snap, &r, scrollIndicatorColor(w.shownDark(), v.barAlpha))
+}
+
+// scrollIndicatorColor is the overlay indicator's color at opacity alpha.
+func scrollIndicatorColor(dark bool, alpha float32) driver.Color {
+	if dark {
+		return driver.RGBA(0xffffff, 0.55*alpha)
+	}
+	return driver.RGBA(0x000000, 0.45*alpha)
 }
 
 // paint draws the surface as GTK shows it, natives included, into cr:

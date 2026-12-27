@@ -98,7 +98,9 @@ func (w *window) stepSelectionAutoScroll(now time.Time) bool {
 	}
 	w.setSelectionAutoScrollActive(v)
 	w.interruptScroll(v)
-	w.scrollTo(v, to)
+	if w.scrollTo(v, to) {
+		w.showBar(v)
+	}
 	// The pointer stayed put, but the text underneath it moved.
 	w.listSelection()
 	sl.Model.Drag(sl, s.point)

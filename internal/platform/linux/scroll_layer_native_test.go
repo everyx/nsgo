@@ -478,17 +478,18 @@ func TestScrollContentLayerClipScrollbarAndAxesNative(t *testing.T) {
 		w := startTestWindow(t, app, Options{Title: title, Width: 240, Height: 200})
 		waitForTitle(t, w, title)
 		sv := waitScrollMounted(t, w, "scroll", 2, false)
-		// Hover over scroll view so indicator renders against right edge, and scroll 60pt.
+		// Show the scroll indicator against the right edge and scroll 60pt.
 		w.onLoop(t, func() {
-			w.hoverBars(driver.Point{X: 80, Y: 80})
+			w.hoverBars(driver.Point{X: 20 + 160 - 6, Y: 80})
 			w.scrollTo(sv, driver.Point{Y: 60})
+			w.showBar(sv)
 		})
 		waitPixels(t, w, "rounded corners white, scrolled red/blue inside, scrollbar thumb at right edge", func(p pixels) bool {
 			corner := p.at(22, 22) // outside 24pt corner radius
 			below := p.at(80, 150) // outside scroll viewport
 			topIn := p.at(80, 30)  // red (row 0 y=0..100 shifted by -60 -> y=0..40)
 			botIn := p.at(80, 100) // blue (row 1 y=100..400 shifted by -60 -> y=40..340)
-			// Scrollbar thumb lies near right edge of scroll (x = 20 + 160 - 4 = 176), darker than pure blue.
+			// Scrollbar thumb lies near right edge of scroll, darker than pure blue.
 			thumb := p.at(176, 55)
 			white := func(px []byte) bool { return px[0] == 0xff && px[1] == 0xff && px[2] == 0xff }
 			return white(corner) && white(below) &&

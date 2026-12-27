@@ -35,7 +35,7 @@ func TestScrollBarThumbCursorShowsArrowOverTextContent(t *testing.T) {
 	root.children = []*view{scroll}
 	scroll.children = []*view{content}
 	w.views = []*view{nil, root, scroll, content}
-	w.bars = []*view{scroll}
+	scroll.barAlpha = 1
 
 	// Over content: not on the thumb.
 	if w.onBarThumb(root, driver.Point{X: 50, Y: 15}) {

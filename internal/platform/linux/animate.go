@@ -418,6 +418,22 @@ func (v *view) setKeyframeDrawn(drawn bool) bool {
 // step moves v's animations to now and reports whether one goes on.
 func (w *window) step(v *view, now time.Time, displayFrame bool) bool {
 	keep := false
+	if v.barTicking {
+		if w.barDrag != nil && w.barDrag.v == v {
+			v.barShown = now
+		} else if a := scrollbar.IndicatorAlpha(now.Sub(v.barShown)); a != v.barAlpha {
+			v.barAlpha = a
+			w.changed(v)
+		}
+		if v.barAlpha <= 0 {
+			v.barTicking = false
+			if w.barDrag == nil && w.pointerIn {
+				w.updatePointerCursor()
+			}
+		} else {
+			keep = true
+		}
+	}
 	if t := v.transition; t != nil {
 		if t.firstFrame && now.After(t.created) {
 			t.firstFrame = false

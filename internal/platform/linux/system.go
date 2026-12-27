@@ -947,6 +947,11 @@ func (w *window) setAppearance(a driver.Appearance) {
 		}
 		w.refreshMaterial()
 		w.followCaptionLook()
+		for _, v := range w.views {
+			if v != nil && !v.deleted && v.kind == driver.KindScroll && v.barAlpha > 0 {
+				w.changed(v)
+			}
+		}
 	}
 }
 

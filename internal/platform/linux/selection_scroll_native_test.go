@@ -67,7 +67,6 @@ func TestSelectionDragAutoScroll(t *testing.T) {
 			var initialChars int
 			w.onLoop(t, func() {
 				w.clearSelection()
-				w.bars = nil
 				for _, v := range w.views {
 					if v == nil || v.kind != driver.KindScroll {
 						continue
@@ -98,7 +97,7 @@ func TestSelectionDragAutoScroll(t *testing.T) {
 					t.Error("native press did not start a text selection drag")
 					return
 				}
-				w.bars = nil
+				sc.barAlpha, sc.barTicking, sc.barShown = 0, false, time.Time{}
 				dragUpdateCallback(0, float64(edge.X-anchor.X), float64(edge.Y-anchor.Y), w.handle)
 				beforeEvents, beforeSelections, applied = scrollEvents.Load(), selectionEvents.Load(), sc.applied
 				initialChars = len(w.selecting.Model.Text(w.selecting))
@@ -160,7 +159,7 @@ func TestSelectionDragAutoScroll(t *testing.T) {
 				} else {
 					edge.Y = bounds.Origin.Y - 16
 				}
-				w.bars = nil
+				sc.barAlpha, sc.barTicking, sc.barShown = 0, false, time.Time{}
 				dragUpdateCallback(0, float64(edge.X-anchor.X), float64(edge.Y-anchor.Y), w.handle)
 			})
 

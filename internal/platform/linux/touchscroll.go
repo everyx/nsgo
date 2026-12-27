@@ -91,6 +91,7 @@ func (w *window) touchHost() scrollbar.TouchHost[*view] {
 	return scrollbar.TouchHost[*view]{
 		State:     (*view).touchView,
 		Interrupt: w.interruptScroll, Move: w.moveOffset,
+		Show:    w.showBar,
 		Blocked: w.panning != nil && w.panning.active || w.blockNative != 0,
 		Begin: func(v *view, braked bool) {
 			if !braked {
@@ -109,7 +110,8 @@ func (w *window) touchHost() scrollbar.TouchHost[*view] {
 			w.scrollEvent(v, driver.EventScrollDragEnd)
 		},
 		Glide: func(v *view, m scrollbar.Motion) {
-			v.glide = &m
+			v.glide, v.glideShows = &m, true
+			w.showBar(v)
 			w.scrollEvent(v, driver.EventMomentumStart)
 			w.animate(v)
 		},
@@ -140,7 +142,7 @@ func (w *window) stepGlide(v *view, now time.Time) bool {
 		if v.glide == w.wheelMotion {
 			w.wheelMotion = nil
 		}
-		v.glide = nil
+		v.glide, v.glideShows = nil, false
 		w.scrollEvent(v, driver.EventMomentumEnd)
 		w.restScroll(v)
 	}
@@ -173,7 +175,7 @@ func (w *window) glideTo(v *view, to driver.Points) {
 	if !m.Moves() {
 		return
 	}
-	v.glide = &m
+	v.glide, v.glideShows = &m, false
 	w.animate(v)
 }
 

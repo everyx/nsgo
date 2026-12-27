@@ -421,7 +421,6 @@ type window struct {
 	shielding    bool          // a press kept from a hosted control goes on
 	shieldScroll shieldScroll  // a touchpad scroll kept from a hosted control goes on
 	panning      *pan
-	bars         []*view  // the scroll views under the pointer, which show their bars
 	barDrag      *barDrag // the bar the pointer drags
 	pinching     *twoFinger
 	// wheelTaker is the view with OnWheel a touchpad scroll goes to, and wheelDeclined says every view with OnWheel declined the scroll's first event, which leaves the rest to the scroll views.
@@ -2452,7 +2451,10 @@ func (w *window) apply(b *driver.MountBatch) {
 				to = scrollbar.KeepStart(old, inset, to)
 			}
 			v.scroll = it.Scroll()
-			if v.scrollConfig().VirtualTotal != oldCfg.VirtualTotal || v.scrollConfig().VirtualOrigin != oldCfg.VirtualOrigin ||
+			if v.scrollConfig().HideIndicator {
+				v.barAlpha, v.barTicking = 0, false
+				w.changed(v)
+			} else if v.scrollConfig().VirtualTotal != oldCfg.VirtualTotal || v.scrollConfig().VirtualOrigin != oldCfg.VirtualOrigin ||
 				v.scrollConfig().Behavior.FadingEdge != oldCfg.Behavior.FadingEdge ||
 				!slices.EqualFunc(v.scrollConfig().Edges[:], oldCfg.Edges[:], func(a, b driver.ScrollEdge) bool { return a.Equal(&b) }) {
 				w.changed(v)
@@ -3002,6 +3004,9 @@ func (w *window) scrollTo(v *view, offset driver.Point) bool {
 // moveOffset puts v's content at offset, unclamped, and reports it.
 func (w *window) moveOffset(v *view, offset driver.Point) {
 	v.offset = offset
+	if scrollMoveShowsIndicator(v) {
+		w.showBar(v)
+	}
 	if len(w.nativeTargets) > 0 {
 		w.syncPickCovers()
 	}
@@ -3093,6 +3098,7 @@ func (w *window) wheel(at driver.Point, dx, dy float64, notches bool) {
 		from := v.offset
 		w.interruptScrollAnimation(v) // the wheel takes over
 		if w.scrollTo(v, offset) {
+			w.showBar(v)
 			w.wheeled = v
 			w.wheelLast = now
 			w.wheelHoriz = horiz
