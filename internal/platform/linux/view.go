@@ -21,27 +21,27 @@ import (
 type view struct {
 	win          *window
 	widget       uintptr // NsgoView, or NsgoPassView for a box-none view
-	passWidget   bool    // widget is NsgoPassView
 	role         int32   // GtkAccessibleRole the widget was made with
-	roleSet      bool
-	loads        int32 // hidden pages in it that load, for which its widget stays mapped (loadHidden)
+	loads        int32   // hidden pages in it that load, for which its widget stays mapped (loadHidden)
 	id           driver.NodeID
-	kind         driver.ViewKind
 	parent       *view
 	children     []*view
 	frame        driver.Bounds
-	allocNeeded  bool
-	placed       bool
 	style        *driver.ViewStyle
-	pickNatives  int32 // native targets v and its subtree hold (canTarget)
-	nativeTarget bool  // v holds a native widget that takes its own pointer events
-	pickCover    bool  // v is drawn over a native target, so GTK's picking must stop at it (syncPickCovers)
 	events       driver.EventMask
 	props        *driver.ViewProps
 	overflow     driver.Bounds // where its children reach outside it (ItemOverflow)
+	allocOrigin  driver.Point  // shownFrame().Origin when place last allocated v.widget
+	pickNatives  int32         // native targets v and its subtree hold (canTarget)
+	kind         driver.ViewKind
+	passWidget   bool // widget is NsgoPassView
+	roleSet      bool
+	allocNeeded  bool
+	placed       bool
+	nativeTarget bool // v holds a native widget that takes its own pointer events
+	pickCover    bool // v is drawn over a native target, so GTK's picking must stop at it (syncPickCovers)
 	deleted      bool
-	allocated    bool         // true once place allocated v.widget with a non-empty size
-	allocOrigin  driver.Point // shownFrame().Origin when place last allocated v.widget
+	allocated    bool // true once place allocated v.widget with a non-empty size
 	// transformedKids is ItemOverflow's Transformed: a child may be drawn transformed, outside overflow.
 	transformedKids bool
 
@@ -54,9 +54,12 @@ type view struct {
 	selStart, selEnd int
 
 	// glide is how a scroll view a finger let go comes to rest, and
-	// refreshing whether it keeps the refresh room (touchscroll.go).
+	// refreshing whether it keeps the refresh room (touchscroll.go);
+	// glideShows says v's glide is user momentum that shows its scroll indicator.
 	glide      *scrollbar.Motion
 	refreshing bool
+	glideShows bool
+	barTicking bool // whether the scroll indicator fade runs on the frame clock
 
 	// modal is a modal's way in, and presented whether it came in yet.
 	modal     driver.ModalAnimation
@@ -66,8 +69,8 @@ type view struct {
 	// named parts (access.go). focusable and editorFocusable cache what
 	// gtk_widget_set_focusable last set on widget and its hosted input editor.
 	access          accessState
-	accessCovered   bool // a modal covers it: assistive technology does not see it
 	parts           []canvasPart
+	accessCovered   bool // a modal covers it: assistive technology does not see it
 	focusable       bool
 	editorFocusable bool
 
@@ -78,12 +81,9 @@ type view struct {
 	zoom    float64
 	zooming *zoomAnim
 	wheel   scrollbar.Wheel // a snapping view's wheel turns
-	// glideShows says v's glide is user momentum that shows its scroll indicator.
-	glideShows bool
-	// The bar: when it last showed, its opacity, and whether its fade runs on the frame clock.
-	barShown   time.Time
-	barAlpha   float32
-	barTicking bool
+	// The bar: when it last showed and its opacity.
+	barShown time.Time
+	barAlpha float32
 	// applied counts the core's ItemScrollTo and ItemScrollBy items,
 	// reported with each offset; sticky are a scroll view's sticky cells,
 	// and laid and shift a sticky cell's frame from the core and how far
