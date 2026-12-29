@@ -72,6 +72,7 @@ func TestATouchpadScrollGoesAlongItsAxis(t *testing.T) {
 func TestFingersRestingOnTheTouchpadHoldAPage(t *testing.T) {
 	w, v := wheelRig(t)
 	v.ownScroll().Behavior.Paging = true
+	v.ownScroll().HideIndicator = true // keep the overlay indicator fade out of the wheel-hold step check
 	w.wheelBegin()
 	w.wheel(driver.Point{X: 150, Y: 200}, 0, 60, false)
 	w.animating = nil
